@@ -65,7 +65,7 @@ Node.js 22.18 or newer and pnpm.
 ```sh
 pnpm install
 pnpm exec playwright install chromium   # once, for pnpm e2e
-cp .dev.vars.example .dev.vars   # set TREG_API_TOKEN
+cp .dev.vars.example .dev.vars   # TREG_API_TOKEN=e2e for fake data, or a real token
 pnpm dev        # http://openaudience.localhost:8787
 pnpm test
 pnpm e2e        # browser tests, against a fake treg
