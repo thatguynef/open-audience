@@ -22,7 +22,7 @@ const EMPTY_SIZES = {
     action: "mt-4",
   },
   page: {
-    box: "min-h-[min(679px,calc(100dvh-14rem))] justify-center rounded-xl border border-border bg-card p-12",
+    box: "min-h-[min(679px,calc(100dvh-14rem))] flex-1 justify-center rounded-xl border border-border bg-card p-12",
     picture: "mb-5",
     title: "text-base leading-[22px]",
     why: "text-sm",

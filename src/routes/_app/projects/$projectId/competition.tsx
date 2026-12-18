@@ -29,7 +29,6 @@ import {
   DeltaCell,
   DeltaMark,
   GrowthCard,
-  ReadFailed,
   RowMenu,
   ShareCard,
   StatCell,
@@ -42,7 +41,11 @@ import {
   type AudienceRow,
 } from "@/client/components/blocks";
 import { CompetitionIllustration } from "@/client/components/Illustrations";
-import { ReadingStatus, useReading } from "@/client/components/Reading";
+import {
+  ReadingStatus,
+  failedReads,
+  useReading,
+} from "@/client/components/Reading";
 import { PlatformGlyph } from "@/client/components/PlatformIcon";
 import { ManageMenu, addsCompetitor } from "@/client/components/ProjectMenu";
 import {
@@ -114,7 +117,8 @@ function CompetitionPage() {
     projects.find((project) => project.id === data.project.id)?.avatarUrl ??
     null;
   const competitors = data.brands.length - 1;
-  const reading = useReading(data.brands.flatMap((brand) => brand.accounts));
+  const brandAccounts = data.brands.flatMap((brand) => brand.accounts);
+  const reading = useReading(brandAccounts);
   const all = useMemo(() => competitionView(data.brands, "all"), [data.brands]);
   const filter: PlatformFilter =
     search.platform &&
@@ -194,6 +198,7 @@ function CompetitionPage() {
           />
           <UpdatedFooter
             lastReadAt={data.lastReadAt}
+            warning={failedReads(brandAccounts)}
             status={
               <ReadingStatus
                 waiting={reading.waiting}
@@ -272,9 +277,8 @@ function BrandAvatar({
   );
 }
 
-/** The brand in a table: ringed picture, name, "You" on your own, and a failed read. */
+/** The brand in a table: ringed picture, name and "You" on your own. */
 function BrandName({ brand }: { brand: ShownBrand }) {
-  const failed = brand.accounts.filter((account) => account.lastError);
   return (
     <span className="flex min-w-0 items-center gap-2.5">
       <BrandAvatar brand={brand} size={28} />
@@ -285,16 +289,6 @@ function BrandName({ brand }: { brand: ShownBrand }) {
         <span className="flex h-5 shrink-0 items-center rounded-[10px] bg-matrix/14 px-[7px] text-xs leading-4 font-medium text-you-foreground">
           You
         </span>
-      ) : null}
-      {failed.length ? (
-        <ReadFailed
-          message={failed
-            .map(
-              (account) =>
-                `${PLATFORM_SPECS[account.platform].label}: ${account.lastError}`,
-            )
-            .join("\n")}
-        />
       ) : null}
     </span>
   );

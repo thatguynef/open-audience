@@ -2,7 +2,8 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Spinner } from "@/client/components/ui/spinner";
 import { EmptyState } from "./bits";
-import { useDailyReadTime } from "./blocks";
+import { PLATFORM_SPECS, type Platform } from "@/lib/platforms";
+import { useDailyReadTime, type ReadWarning } from "./blocks";
 import { ChartWaitingIllustration } from "./Illustrations";
 
 const POLL_MS = 3000;
@@ -60,6 +61,24 @@ export function useReading(accounts: Readable[]) {
 
 const accountsText = (count: number) =>
   count === 1 ? "1 account" : `${count} accounts`;
+
+/** "3 accounts not fully read" when the last read of some failed, with what each said. */
+export function failedReads(
+  accounts: (Pick<Readable, "lastError"> & {
+    platform: Platform;
+    handle: string;
+  })[],
+): ReadWarning | undefined {
+  const failed = accounts.filter((account) => account.lastError);
+  if (!failed.length) return undefined;
+  return {
+    label: `${accountsText(failed.length)} not fully read`,
+    details: failed.map(
+      (account) =>
+        `${PLATFORM_SPECS[account.platform].label} @${account.handle}: ${account.lastError}`,
+    ),
+  };
+}
 
 /** Beside "Updated …" while some of the page's accounts, or their older posts, are still being read. */
 export function ReadingStatus({

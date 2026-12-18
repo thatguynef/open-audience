@@ -56,7 +56,7 @@ function weeks(
 /** A day's cell: neutral with no post, a tint of the platform's colour with one, the colour itself with more, outlined when unknown. */
 function cell(platform: Platform, count: number | null) {
   if (count === null) return { className: cn("bg-transparent", dayInset) };
-  if (count === 0) return { className: "bg-heat-0" };
+  if (count === 0) return { className: cn("bg-heat-0", dayInset) };
   const color = platformColor(platform);
   const style: CSSProperties =
     count === 1

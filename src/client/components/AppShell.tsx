@@ -284,7 +284,7 @@ export function PageMain({
     <div
       style={style}
       className={cn(
-        "w-full px-4 pt-6 pb-10",
+        "flex min-h-full w-full flex-col px-4 pt-6 pb-10",
         narrow
           ? "max-w-[50rem] space-y-4 lg:px-10 lg:pt-8 lg:pb-16"
           : "mx-auto max-w-[78rem] space-y-5 lg:px-8 lg:pt-7",

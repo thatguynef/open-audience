@@ -20,8 +20,8 @@ import {
   ConfirmDialog,
   GrowthCard,
   PeriodStrip,
-  ReadFailed,
   UpdatedFooter,
+  readWarning,
   clockTime,
   errorText,
 } from "@/client/components/blocks";
@@ -145,9 +145,6 @@ function ProfilePage() {
             </span>
           </span>
         }
-        description={
-          account.lastError ? <ReadFailed message={account.lastError} /> : null
-        }
         actions={
           <>
             <Track
@@ -211,6 +208,7 @@ function ProfilePage() {
       />
       <UpdatedFooter
         lastReadAt={account.lastSnapshotAt}
+        warning={account.lastError ? readWarning(account.lastError) : undefined}
         status={
           <ReadingStatus
             waiting={reading.waiting}

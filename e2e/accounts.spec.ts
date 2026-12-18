@@ -63,5 +63,7 @@ test("pauses an account the platform doesn't know", async ({ page }) => {
     .getByRole("list", { name: "Channels" })
     .getByRole("link", { name: "X" })
     .click();
-  await expect(page.getByText("Read failed")).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText(/^(Posts not read|Not read)$/)).toBeVisible({
+    timeout: 45_000,
+  });
 });

@@ -46,7 +46,6 @@ import { LineChart } from "./charts";
 import { ChartWaitingIllustration } from "./Illustrations";
 import {
   EmptyState,
-  StatusPill,
   figure,
   focusRing,
   formatCount,
@@ -475,33 +474,32 @@ export function ConfirmDialog({
   );
 }
 
-/** The amber pill on an account whose last read failed, with what it said. */
-export function ReadFailed({ message }: { message: string }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <button type="button" className={cn("rounded-full", focusRing)} />
-        }
-      >
-        <StatusPill tone="warning">Read failed</StatusPill>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-64 whitespace-pre-line">
-        {message}
-      </TooltipContent>
-    </Tooltip>
-  );
+const POSTS_FAILED = "Read the profile, not its posts: ";
+
+/** What went wrong in a read: a few words, and the details behind them. */
+export interface ReadWarning {
+  label: string;
+  details: string[];
 }
+
+/** "Posts not read", with what treg or the platform said. */
+export const readWarning = (error: string): ReadWarning =>
+  error.startsWith(POSTS_FAILED)
+    ? { label: "Posts not read", details: [error.slice(POSTS_FAILED.length)] }
+    : { label: "Not read", details: [error] };
 
 /** "Updated today at 06:00" in the organization's time zone. */
 export function UpdatedFooter({
   lastReadAt,
   timezone,
   status,
+  warning,
   children,
 }: {
   lastReadAt: string | null;
   timezone: string;
+  /** What went wrong in the last read; the clock turns amber. */
+  warning?: ReadWarning;
   /** Beside the time, such as the accounts still being read. */
   status?: ReactNode;
   children?: ReactNode;
@@ -510,11 +508,40 @@ export function UpdatedFooter({
   return (
     <div className="flex min-h-4 flex-wrap items-center justify-between gap-3 text-xs leading-4 text-muted-foreground">
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="flex items-center gap-1.5">
-          <Clock aria-hidden className="size-3" strokeWidth={2.2} />
-          {lastReadAt
-            ? `Updated ${readDay(lastReadAt, timezone)}`
-            : `Not read yet. The first read runs at ${readTime}.`}
+        <span className="flex items-start gap-1.5">
+          <Clock
+            aria-hidden
+            className={cn("mt-0.5 size-3 shrink-0", warning && "text-warning")}
+            strokeWidth={2.2}
+          />
+          <span>
+            {lastReadAt
+              ? `Updated ${readDay(lastReadAt, timezone)}`
+              : !warning && `Not read yet. The first read runs at ${readTime}.`}
+            {lastReadAt && warning ? " · " : null}
+            {warning ? (
+              <Popover>
+                <PopoverTrigger
+                  openOnHover
+                  delay={100}
+                  className={cn(
+                    "underline decoration-dotted decoration-1 underline-offset-4 hover:decoration-foreground",
+                    focusRing,
+                  )}
+                >
+                  {warning.label}
+                </PopoverTrigger>
+                <PopoverContent
+                  align="start"
+                  className="w-72 gap-1.5 rounded-[10px] px-3.5 py-3 text-xs leading-4 shadow-[0_8px_24px_rgb(0_0_0/0.1)]"
+                >
+                  {warning.details.map((detail) => (
+                    <p key={detail}>{detail}</p>
+                  ))}
+                </PopoverContent>
+              </Popover>
+            ) : null}
+          </span>
         </span>
         {status}
       </span>

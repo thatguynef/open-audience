@@ -23,7 +23,6 @@ import {
   DeltaCell,
   GrowthCard,
   PeriodStrip,
-  ReadFailed,
   ShareCard,
   UpdatedFooter,
   formatAverage,
@@ -36,6 +35,7 @@ import { ManageMenu } from "@/client/components/ProjectMenu";
 import {
   ReadingState,
   ReadingStatus,
+  failedReads,
   useReading,
 } from "@/client/components/Reading";
 import { ProjectHeader, headerAction } from "@/client/components/ProjectHeader";
@@ -123,6 +123,7 @@ function AccountsPage() {
           <Engagement accounts={accounts} period={period} />
           <UpdatedFooter
             lastReadAt={data.lastReadAt}
+            warning={failedReads(accounts)}
             status={
               <ReadingStatus
                 waiting={reading.waiting}
@@ -250,9 +251,6 @@ function Engagement({
                       >
                         {PLATFORM_SPECS[account.platform].label}
                       </Link>
-                      {account.lastError ? (
-                        <ReadFailed message={account.lastError} />
-                      ) : null}
                     </span>
                   </td>
                   <DeltaCell
