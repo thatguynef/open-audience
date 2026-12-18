@@ -33,6 +33,7 @@ const account = (
     lastSnapshotAt: null,
     lastError: null,
     readingHistory: false,
+    historyFrom: null,
     current: stats,
     previous: stats,
     growth: null,

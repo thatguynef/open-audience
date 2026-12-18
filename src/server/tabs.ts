@@ -7,7 +7,9 @@ import {
   isNotNull,
   isNull,
   lt,
+  inArray,
   max,
+  min,
   or,
   sql,
   type SQL,
@@ -143,6 +145,19 @@ async function accountViews(
           .groupBy(profileSnapshots.profileId),
       ])
     : [[], [], []];
+  const backfilling = rows.filter((row) => isBackfilling(row.backfillAt, now));
+  const oldest = backfilling.length
+    ? await db
+        .select({ profileId: posts.profileId, from: min(posts.publishedAt) })
+        .from(posts)
+        .where(
+          inArray(
+            posts.profileId,
+            backfilling.map((row) => row.id),
+          ),
+        )
+        .groupBy(posts.profileId)
+    : [];
   const views = rows.map((row): AccountView => {
     const recent = readings.filter((reading) => reading.profileId === row.id);
     const last = older.find((reading) => reading.profileId === row.id);
@@ -173,7 +188,9 @@ async function accountViews(
       avatarUrl: row.avatarUrl,
       lastSnapshotAt: row.lastSnapshotAt,
       lastError: row.lastError,
-      readingHistory: isBackfilling(row.backfillAt, new Date()),
+      readingHistory: isBackfilling(row.backfillAt, now),
+      historyFrom:
+        oldest.find((post) => post.profileId === row.id)?.from ?? null,
       current: accountPeriod(account, current, currentLocal),
       previous: accountPeriod(account, previous, previousLocal),
       growth: growthSeries(account.readings, current),

@@ -1,7 +1,14 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Spinner } from "@/client/components/ui/spinner";
-import { EmptyState } from "./bits";
+import { cn } from "cn";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/client/components/ui/popover";
+import { EmptyState, focusRing } from "./bits";
+import { PlatformGlyph } from "./PlatformIcon";
 import { PLATFORM_SPECS, type Platform } from "@/lib/platforms";
 import { useDailyReadTime, type ReadWarning } from "./blocks";
 import { ChartWaitingIllustration } from "./Illustrations";
@@ -13,9 +20,12 @@ const HISTORY_POLL_MS = 10_000;
 const GIVE_UP_MS = 90_000;
 
 interface Readable {
+  platform: Platform;
+  handle: string;
   lastSnapshotAt: string | null;
   lastError: string | null;
   readingHistory: boolean;
+  historyFrom: string | null;
 }
 
 /**
@@ -44,13 +54,13 @@ export function useReading(accounts: Readable[]) {
     };
   }, [waiting > 0, router]);
   const history = waiting
-    ? 0
-    : accounts.filter((account) => account.readingHistory).length;
+    ? []
+    : accounts.filter((account) => account.readingHistory);
   useEffect(() => {
-    if (!history) return;
+    if (!history.length) return;
     const poll = setInterval(() => void router.invalidate(), HISTORY_POLL_MS);
     return () => clearInterval(poll);
-  }, [history > 0, router]);
+  }, [history.length > 0, router]);
   return {
     waiting,
     all: waiting > 0 && waiting === accounts.length,
@@ -59,15 +69,23 @@ export function useReading(accounts: Readable[]) {
   };
 }
 
+const HISTORY_DAYS = 90;
+
+/** How many days back the stored posts reach, up to HISTORY_DAYS. */
+const daysBack = (from: string | null) =>
+  from
+    ? Math.min(
+        HISTORY_DAYS,
+        Math.max(0, Math.floor((Date.now() - Date.parse(from)) / 86_400_000)),
+      )
+    : 0;
+
 const accountsText = (count: number) =>
   count === 1 ? "1 account" : `${count} accounts`;
 
 /** "3 accounts not fully read" when the last read of some failed, with what each said. */
 export function failedReads(
-  accounts: (Pick<Readable, "lastError"> & {
-    platform: Platform;
-    handle: string;
-  })[],
+  accounts: Pick<Readable, "lastError" | "platform" | "handle">[],
 ): ReadWarning | undefined {
   const failed = accounts.filter((account) => account.lastError);
   if (!failed.length) return undefined;
@@ -89,14 +107,60 @@ export function ReadingStatus({
   waiting: number;
   gaveUp: boolean;
   /** Accounts whose older posts are still coming in. */
-  history: number;
+  history: Pick<Readable, "platform" | "handle" | "historyFrom">[];
 }) {
   const readTime = useDailyReadTime();
-  if (!waiting && history)
+  if (!waiting && history.length)
     return (
       <span role="status" className="flex items-center gap-1.5">
         <Spinner className="size-3" />
-        Loading older posts…
+        <Popover>
+          <PopoverTrigger
+            openOnHover
+            delay={100}
+            className={cn(
+              "underline decoration-dotted decoration-1 underline-offset-4 hover:decoration-foreground",
+              focusRing,
+            )}
+          >
+            Loading older posts…
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-80 gap-3 p-3">
+            <div className="flex items-center justify-between gap-3 text-[13px] font-medium">
+              <span>Older posts</span>
+              <span className="text-xs font-normal text-muted-foreground">
+                {HISTORY_DAYS} days back
+              </span>
+            </div>
+            <ul className="grid gap-2.5">
+              {history.map((account) => {
+                const days = daysBack(account.historyFrom);
+                return (
+                  <li
+                    key={`${account.platform}:${account.handle}`}
+                    className="grid gap-1.5 text-xs"
+                  >
+                    <div className="flex items-center gap-2 text-muted-foreground">
+                      <PlatformGlyph platform={account.platform} size={12} />
+                      <span className="min-w-0 flex-1 truncate">
+                        @{account.handle}
+                      </span>
+                      <span className="font-mono">
+                        {days} of {HISTORY_DAYS} days
+                      </span>
+                    </div>
+                    <div className="h-1 overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full bg-primary"
+                        style={{ width: `${(days / HISTORY_DAYS) * 100}%` }}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </PopoverContent>
+        </Popover>
       </span>
     );
   if (!waiting) return null;
@@ -105,7 +169,7 @@ export function ReadingStatus({
       {gaveUp ? null : <Spinner className="size-3" />}
       {gaveUp
         ? `${accountsText(waiting)} not read yet: the ${readTime} read picks ${waiting === 1 ? "it" : "them"} up`
-        : `Updating ${accountsText(waiting)}…`}
+        : `Getting stats for ${accountsText(waiting)}…`}
     </span>
   );
 }
@@ -116,7 +180,7 @@ export function ReadingState({ gaveUp }: { gaveUp: boolean }) {
   return (
     <EmptyState
       illustration={<ChartWaitingIllustration />}
-      title={gaveUp ? "Not read yet" : "Updating your accounts"}
+      title={gaveUp ? "Not read yet" : "Getting your stats"}
       why={
         gaveUp
           ? `The daily read at ${readTime} picks them up.`

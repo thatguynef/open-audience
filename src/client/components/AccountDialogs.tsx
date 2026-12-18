@@ -335,11 +335,7 @@ export function CompetitorDialog({
           Object.entries(prev).filter(([, value]) => value?.trim()),
         ),
       }));
-      setFound(
-        hits.length
-          ? `Found ${hits.length === 1 ? "1 account" : `${hits.length} accounts`}. Check them before saving.`
-          : "No accounts linked on this site.",
-      );
+      if (!hits.length) setFound("No accounts linked on this site.");
     } catch (cause) {
       setFound(errorText(cause));
     } finally {

@@ -18,6 +18,8 @@ export interface AccountView {
   lastError: string | null;
   /** Its older posts are still coming in. */
   readingHistory: boolean;
+  /** Its oldest stored post, while older ones are coming in. */
+  historyFrom: string | null;
   current: PeriodStats;
   previous: PeriodStats;
   growth: GrowthLine | null;
