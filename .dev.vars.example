@@ -1,0 +1,3 @@
+# Copy to .dev.vars (gitignored) for local runs. Every read goes through treg
+# with this token. Without it, `pnpm dev` runs and every data page says what to set.
+TREG_API_TOKEN=

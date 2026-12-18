@@ -1,0 +1,33 @@
+{
+  "userName": "routeloop",
+  "tweet_count": 2,
+  "has_more": true,
+  "tweets": [
+    {
+      "type": "tweet",
+      "id": "1800000000000000001",
+      "text": "Routes now sync across every device you sign in on.",
+      "createdAt": "Tue Aug 27 12:02:20 +0000 2024",
+      "viewCount": 493762,
+      "likeCount": 1722,
+      "replyCount": 3186,
+      "retweetCount": 64,
+      "quoteCount": 12,
+      "isReply": false,
+      "retweeted_tweet": null
+    },
+    {
+      "type": "tweet",
+      "id": "1800000000000000002",
+      "text": "RT @mapsweekly: The best route planners of the year",
+      "createdAt": "Mon Aug 26 09:15:00 +0000 2024",
+      "viewCount": 0,
+      "likeCount": 0,
+      "replyCount": 0,
+      "retweetCount": 40,
+      "quoteCount": 0,
+      "isReply": false,
+      "retweeted_tweet": { "id": "1800000000000000099", "likeCount": 900 }
+    }
+  ]
+}

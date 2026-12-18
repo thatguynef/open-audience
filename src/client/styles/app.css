@@ -1,0 +1,309 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./shadcn.css";
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/geist-mono";
+
+/* The look every EveryApp app shares, as OpenCRM has it: shadcn components on
+   Base UI (src/client/components/ui), coloured by the variables below. Change
+   a colour here, not in a component. Type: Instrument Sans for text, Geist
+   Mono for labels and numbers (DESIGN.md). */
+
+@custom-variant dark (&:where([data-theme=openseo-dark], [data-theme=openseo-dark] *));
+
+@theme inline {
+  --font-sans:
+    "Instrument Sans Variable", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+  --color-panel: var(--panel);
+  --color-overlay: var(--overlay);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-heat-0: var(--heat-0);
+  --color-heat-1: var(--heat-1);
+  --color-heat-2: var(--heat-2);
+  --color-heat-3: var(--heat-3);
+  --color-heat-1-foreground: var(--heat-1-foreground);
+  --color-heat-2-foreground: var(--heat-2-foreground);
+  --color-heat-3-foreground: var(--heat-3-foreground);
+  --color-matrix: var(--matrix);
+  --color-you-foreground: var(--you-foreground);
+  --color-platform-on: var(--platform-on);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-ink: var(--sidebar-ink);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-sidebar-current: var(--sidebar-current);
+  /* At --radius 0.5rem this scale equals Tailwind's defaults, so existing
+     rounded-* classes do not change. Fields (rounded-lg) are 0.5rem and cards
+     (rounded-xl) are 0.75rem. */
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.5);
+  --radius-2xl: calc(var(--radius) * 2);
+  --radius-3xl: calc(var(--radius) * 3);
+  --radius-4xl: calc(var(--radius) * 4);
+}
+
+/* Light: warm paper ground, a raised panel with white cards, ink for actions,
+   one saturated signal green for "yours". */
+:where(:root),
+[data-theme="openseo"] {
+  color-scheme: light;
+  --radius: 0.625rem;
+  --background: #e1e1e1;
+  --foreground: #171717;
+  --panel: #f0f0f0;
+  --card: oklch(100% 0 0);
+  --card-foreground: #171717;
+  --popover: oklch(100% 0 0);
+  --popover-foreground: oklch(18% 0.004 95);
+  --primary: oklch(19% 0.004 95);
+  --primary-foreground: oklch(99% 0 0);
+  --secondary: oklch(93.5% 0.004 95);
+  --secondary-foreground: oklch(18% 0.004 95);
+  --muted: oklch(97.4% 0.003 95);
+  --muted-foreground: #6b6b6b;
+  /* Notes, column heads, ticks and the ⋯: one step quieter than muted. */
+  --faint: #767676;
+  --accent: oklch(93.5% 0.004 95);
+  --accent-foreground: oklch(18% 0.004 95);
+  --brand: oklch(89% 0.17 138);
+  --brand-foreground: oklch(19% 0.04 140);
+  --destructive: #c0362c;
+  --success: oklch(47% 0.14 150);
+  --success-foreground: oklch(100% 0 0);
+  --warning: oklch(80% 0.15 80);
+  --warning-foreground: oklch(25% 0.05 80);
+  --border: #e8e8e8;
+  --input: #e2e2e2;
+  --ring: oklch(40% 0.004 95);
+  --chart-1: oklch(57.5% 0.163 255.5);
+  --chart-2: #f47230;
+  --chart-3: oklch(66.9% 0.141 162.1);
+  --chart-4: oklch(76.4% 0.161 75.1);
+  --chart-5: #e0457b;
+  --sidebar: #e1e1e1;
+  --sidebar-foreground: oklch(18% 0.004 95);
+  /* Nav rows: ink with a muted icon, a stronger ink on
+     the hovered and the current row, and an accent icon on the current one. */
+  --sidebar-primary: #1a5fd8;
+  --sidebar-primary-foreground: oklch(99% 0 0);
+  --sidebar-accent: oklch(18% 0 0 / 6%);
+  --sidebar-accent-foreground: #0e1318;
+  --sidebar-border: oklch(90% 0.005 95);
+  --sidebar-ring: oklch(40% 0.004 95);
+  --sidebar-ink: #3d4652;
+  --sidebar-muted: #5a6370;
+  --sidebar-hover: rgb(20 36 52 / 4.5%);
+  --sidebar-current: rgb(20 36 52 / 7.5%);
+  /* Deltas: green up, amber down. Red stays for 0 posts and destructive actions. */
+  --up: #187a41;
+  --down: #a15c00;
+  /* Posting activity: none, one, two, three or more posts a day. */
+  --heat-0: #eef0f4;
+  --heat-1: #9be9a8;
+  --heat-2: #40c463;
+  --heat-3: #216e39;
+  /* The day's count on each shade. */
+  --heat-1-foreground: #0e1a12;
+  --heat-2-foreground: #0e1a12;
+  --heat-3-foreground: #ffffff;
+  /* Chart lines mix this much of their colour with black, so light ones
+     still stand out from the card (3:1). */
+  --line-mix: 85%;
+  /* Followers by platform: cells tinted by their share of the largest. */
+  --matrix: #3c61a7;
+  /* The smallest and the largest cell's share of --matrix. */
+  --matrix-low: 6%;
+  --matrix-high: 58%;
+  --you-foreground: #214487;
+  /* Platforms keep one colour everywhere: legends, share bars, icons. */
+  --platform-x: #257de0;
+  --platform-instagram: #d6338a;
+  --platform-tiktok: #00b894;
+  --platform-youtube: #e5322d;
+  --platform-facebook: #6e56cf;
+  --platform-linkedin: #e8742c;
+  --platform-on: #ffffff;
+  /* Posting cells: 1 post is a tint of the platform's colour, 2 or more the
+     colour itself, shaded until its count reads (4.5:1), in ink where white
+     would not read. */
+  --cell-tint: 30%;
+  --cell-depth: 90%;
+  --cell-on: #ffffff;
+  --cell-on-tiktok: #171717;
+  --cell-on-linkedin: #171717;
+  /* Empty-state pictures: the accent (the platform's colour on an account
+     page, the app blue elsewhere), and the person in them. */
+  --illustration: #2f6ee5;
+  --figure-ink: #353547;
+  --figure-skin: #fdb8b8;
+  /* Behind a dialog. */
+  --overlay: color-mix(in oklab, #171717 40%, transparent);
+}
+
+/* Dark: near-black cards, light ink, the same signal green. */
+[data-theme="openseo-dark"] {
+  color-scheme: dark;
+  --background: #0e1114;
+  --foreground: oklch(92% 0 0);
+  --panel: #151a1f;
+  --card: #23282d;
+  --card-foreground: oklch(92% 0 0);
+  --popover: #2f3338;
+  --popover-foreground: oklch(92% 0 0);
+  --primary: #2f6ee5;
+  --primary-foreground: oklch(100% 0 0);
+  --secondary: oklch(28% 0 0);
+  --secondary-foreground: oklch(92% 0 0);
+  --muted: oklch(18% 0 0);
+  --muted-foreground: oklch(92% 0 0 / 60%);
+  --faint: oklch(66% 0 0);
+  --accent: oklch(28% 0 0);
+  --accent-foreground: oklch(92% 0 0);
+  --brand: oklch(88% 0.2 132);
+  --brand-foreground: oklch(18% 0.04 140);
+  --destructive: oklch(74% 0.16 25);
+  --success: oklch(78% 0.17 150);
+  --success-foreground: oklch(16% 0 0);
+  --warning: oklch(80% 0.15 80);
+  --warning-foreground: oklch(25% 0.05 80);
+  --border: rgb(255 255 255 / 9.5%);
+  --input: oklch(40% 0 0);
+  --ring: oklch(66% 0.12 262);
+  --chart-1: oklch(62.2% 0.161 255.1);
+  --chart-2: oklch(62.2% 0.173 40.1);
+  --chart-3: oklch(62.1% 0.128 163.1);
+  --chart-4: oklch(67% 0.143 73.2);
+  --chart-5: oklch(62.2% 0.171 0.8);
+  --sidebar: #0e1114;
+  --sidebar-foreground: oklch(92% 0 0);
+  --sidebar-primary: #86b4ff;
+  --sidebar-primary-foreground: oklch(100% 0 0);
+  --sidebar-accent: oklch(100% 0 0 / 8%);
+  --sidebar-accent-foreground: #e9edf1;
+  --sidebar-border: oklch(31% 0 0);
+  --sidebar-ring: oklch(66% 0.12 262);
+  --sidebar-ink: #a9b3be;
+  --sidebar-muted: #858f9b;
+  --sidebar-hover: rgb(255 255 255 / 4.5%);
+  --sidebar-current: rgb(255 255 255 / 7.5%);
+  --up: oklch(78% 0.17 150);
+  --down: oklch(80% 0.15 80);
+  --heat-0: #161b22;
+  --heat-1: #0e4429;
+  --heat-2: #006d32;
+  --heat-3: #39d353;
+  --heat-1-foreground: #ffffff;
+  --heat-2-foreground: #ffffff;
+  --heat-3-foreground: #0e1a12;
+  --line-mix: 100%;
+  --matrix: oklch(72% 0.11 260);
+  --matrix-low: 7%;
+  --matrix-high: 42%;
+  --you-foreground: oklch(82% 0.08 260);
+  --platform-x: #3b8ff0;
+  --platform-instagram: #e04d9b;
+  --platform-tiktok: #10c9a3;
+  --platform-youtube: #f0524d;
+  --platform-facebook: #8b76e0;
+  --platform-linkedin: #f08a45;
+  --cell-depth: 100%;
+  --cell-on: #171717;
+  --figure-ink: #8d93a8;
+  --overlay: rgb(2 5 9 / 55%);
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+
+/* Controls answer a tap at once and never select their label on a long press. */
+button,
+a,
+[role="button"],
+[role="tab"],
+[role="menuitem"],
+[role="option"] {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  @apply m-0 bg-background font-sans text-foreground;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  height: 100%;
+  overflow: hidden;
+}
+
+::selection {
+  background: color-mix(in oklch, var(--brand) 55%, transparent);
+}
+
+/* Thin scrollbars in the muted text color, in both themes. */
+:root {
+  scrollbar-color: color-mix(in oklch, currentColor 35%, transparent)
+    transparent;
+}
+
+/* Prevent Safari mobile from zooming on input focus (requires 16px minimum).
+   This rule is outside a layer, so it beats every utility. shadcn controls
+   (the ones with data-slot) are left out: they are 16px below md and 14px
+   from md up through their own utilities. */
+input:not([data-slot]),
+textarea:not([data-slot]),
+select:not([data-slot]) {
+  @apply text-base;
+}
+
+/* Safe area utilities for mobile devices */
+@layer utilities {
+  .pb-safe {
+    padding-bottom: calc(env(safe-area-inset-bottom, 0.5rem) + 0.5rem);
+  }
+}

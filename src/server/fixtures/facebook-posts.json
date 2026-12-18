@@ -1,0 +1,35 @@
+{
+  "success": true,
+  "posts": [
+    {
+      "id": "1600000000000001",
+      "text": "Post 1 text",
+      "url": "https://www.facebook.com/reel/3100000000000001/",
+      "permalink": "https://www.facebook.com/reel/3100000000000001/",
+      "reactionCount": 1,
+      "commentCount": 0,
+      "videoViewCount": 2985,
+      "publishTime": 1797276059
+    },
+    {
+      "id": "1600000000000002",
+      "text": null,
+      "url": "https://www.facebook.com/routeloop/posts/pfbid0Routeloop2",
+      "permalink": null,
+      "reactionCount": 0,
+      "commentCount": 0,
+      "videoViewCount": null,
+      "publishTime": 1797023751
+    },
+    {
+      "id": "1600000000000003",
+      "text": null,
+      "url": "https://www.facebook.com/routeloop/posts/pfbid0Routeloop3",
+      "permalink": null,
+      "reactionCount": 10,
+      "commentCount": 0,
+      "videoViewCount": null,
+      "publishTime": 1796924358
+    }
+  ]
+}

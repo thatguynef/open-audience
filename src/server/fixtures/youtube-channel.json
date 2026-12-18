@@ -1,0 +1,27 @@
+{
+  "success": true,
+  "credits_remaining": 1000,
+  "credits_charged": 1,
+  "channelId": "UCrouteloop0000000000000",
+  "channel": "http://www.youtube.com/@routeloop",
+  "name": "Routeloop",
+  "avatar": {
+    "image": {
+      "sources": [
+        {
+          "url": "https://yt3.googleusercontent.com/routeloop=s72",
+          "width": 72,
+          "height": 72
+        },
+        {
+          "url": "https://yt3.googleusercontent.com/routeloop=s120",
+          "width": 120,
+          "height": 120
+        }
+      ]
+    }
+  },
+  "subscriberCount": 2750000,
+  "subscriberCountText": "2.75M subscribers",
+  "videoCountText": "9,221 videos"
+}

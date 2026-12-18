@@ -1,0 +1,49 @@
+{
+  "success": true,
+  "credits_remaining": 1000,
+  "credits_charged": 1,
+  "data": {
+    "user": {
+      "id": "2000000001",
+      "username": "routeloop",
+      "full_name": "Routeloop",
+      "profile_pic_url": "https://scontent.cdninstagram.com/v/routeloop.jpg",
+      "edge_followed_by": {
+        "count": 25116
+      },
+      "edge_owner_to_timeline_media": {
+        "count": 71,
+        "edges": [
+          {
+            "node": {
+              "__typename": "GraphVideo",
+              "id": "3500000000000000001",
+              "shortcode": "RouteLp01",
+              "is_video": true,
+              "video_view_count": 1318,
+              "edge_media_to_caption": {
+                "edges": [
+                  {
+                    "node": {
+                      "text": "A loop for every lunch break."
+                    }
+                  }
+                ]
+              },
+              "edge_media_to_comment": {
+                "count": 12
+              },
+              "taken_at_timestamp": 1736294201,
+              "edge_liked_by": {
+                "count": 126
+              },
+              "edge_media_preview_like": {
+                "count": 126
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

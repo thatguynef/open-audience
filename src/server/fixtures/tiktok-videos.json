@@ -1,0 +1,21 @@
+{
+  "success": true,
+  "credits_remaining": 1000,
+  "credits_charged": 1,
+  "aweme_list": [
+    {
+      "aweme_id": "7400000000000000001",
+      "desc": "Three ways to plan a loop run",
+      "create_time": 1739470683,
+      "share_url": "https://www.tiktok.com/@routeloop/video/7400000000000000001?_r=1",
+      "statistics": {
+        "aweme_id": "7400000000000000001",
+        "play_count": 141567,
+        "digg_count": 18651,
+        "comment_count": 152,
+        "share_count": 237
+      }
+    }
+  ],
+  "has_more": 1
+}

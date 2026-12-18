@@ -1,0 +1,27 @@
+{
+  "entry": [
+    "everyapp.config.ts",
+    "cloudflare.config.ts",
+    "src/entry.worker.ts",
+    "src/router.tsx",
+    "src/routes/**/*.{ts,tsx}",
+  ],
+  "project": ["**/*.{ts,tsx}", "!src/routeTree.gen.ts"],
+  // shadcn components are copied in whole; pages use only some of each.
+  "ignoreIssues": {
+    "src/client/components/ui/**": ["exports", "types"],
+  },
+  "ignoreDependencies": [
+    // Fonts imported by app.css.
+    "@fontsource-variable/geist-mono",
+    "@fontsource-variable/instrument-sans",
+    // `cloudflare:workers` is the runtime's module, not the `cloudflare` package.
+    "cloudflare",
+    // The SDK's required peer dependency.
+    "jose",
+    // Loaded by @tailwindcss/vite from src/client/styles/app.css.
+    "tailwindcss",
+    // Imported by app.css.
+    "tw-animate-css",
+  ],
+}

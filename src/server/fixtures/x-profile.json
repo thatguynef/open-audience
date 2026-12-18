@@ -1,0 +1,12 @@
+{
+  "status": "success",
+  "msg": "success",
+  "data": {
+    "id": "1700000000000000001",
+    "name": "Routeloop",
+    "userName": "routeloop",
+    "followers": 377608,
+    "statusesCount": 1204,
+    "profilePicture": "https://pbs.twimg.com/profile_images/1700000000000000002/routeloop_400x400.jpg"
+  }
+}

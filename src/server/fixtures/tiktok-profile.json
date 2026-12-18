@@ -1,0 +1,18 @@
+{
+  "success": true,
+  "credits_remaining": 1000,
+  "credits_charged": 1,
+  "user": {
+    "id": "7000000000000000001",
+    "uniqueId": "routeloop",
+    "nickname": "Routeloop",
+    "avatarMedium": "https://p16-sign-va.tiktokcdn.com/routeloop~c5_720x720.jpeg",
+    "avatarThumb": "https://p16-sign-va.tiktokcdn.com/routeloop~c5_100x100.jpeg"
+  },
+  "stats": {
+    "followerCount": 4100000,
+    "followingCount": 12,
+    "heartCount": 52000000,
+    "videoCount": 2017
+  }
+}
