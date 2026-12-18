@@ -713,6 +713,68 @@ describe("first read", () => {
     });
     expect(calls).toHaveLength(1);
   });
+
+  it("leaves posts a rate limit or the run's stop held back to the history workflow", async () => {
+    const orgId = "org-first-slow";
+    const project = await projects.createProject(orgId, { name: "Slow" });
+    const added = await projects.addAccounts(orgId, {
+      projectId: project.id,
+      handles: { x: "slow" },
+    });
+    const more = await Promise.all(
+      ["two", "three", "four"].map(async (name) => {
+        const other = await projects.createProject(orgId, { name });
+        return (
+          await projects.addAccounts(orgId, {
+            projectId: other.id,
+            handles: { x: name },
+          })
+        )[0]!;
+      }),
+    );
+    const accounts = [added[0]!, ...more];
+    let limited = false;
+    const slowOnce: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (
+        !limited &&
+        !new URL(url).pathname.endsWith("profile") &&
+        url.includes("slow")
+      ) {
+        limited = true;
+        return new Response("{}", {
+          status: 429,
+          headers: { "Retry-After": "60" },
+        });
+      }
+      return fixtures(input, init);
+    };
+    const { readError } = await projects.readNew(
+      async () => direct(slowOnce),
+      orgId,
+      { added: accounts },
+    );
+    expect(limited).toBe(true);
+    expect(readError).toBeNull();
+    for (const account of accounts) {
+      await readHistory(async () => direct(fixtures), orgId, account.id);
+      const [row] = await db
+        .select()
+        .from(schema.profiles)
+        .where(eq(schema.profiles.id, account.id));
+      expect(row!.lastError).toBeNull();
+      const days = await db
+        .select()
+        .from(schema.profileSnapshots)
+        .where(eq(schema.profileSnapshots.profileId, account.id));
+      expect(days.map((day) => day.postsRead)).toEqual([true]);
+      const stored = await db
+        .select()
+        .from(schema.posts)
+        .where(eq(schema.posts.profileId, account.id));
+      expect(stored.length).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe("Refresh now", () => {

@@ -928,7 +928,7 @@ export async function readNew(
 ): Promise<{ readError: string | null }> {
   const ids = [...added, ...changed].map((profile) => profile.id);
   if (!ids.length) return { readError: null };
-  const { results, stopped } = await readMany(open, orgId, ids, {
+  const { results, stopped, remaining } = await readMany(open, orgId, ids, {
     concurrency: ids.length,
     deadline: Date.now() + 18_000,
     // The Worker keeps background work about 30 s after the response.
@@ -937,5 +937,8 @@ export async function readNew(
   const failed = ids
     .map((id) => results[id])
     .find((result) => result && !result.ok);
-  return { readError: failed && !failed.ok ? failed.error : stopped };
+  // A stop that left every account read (their posts handed on) isn't an error.
+  return {
+    readError: failed && !failed.ok ? failed.error : remaining ? stopped : null,
+  };
 }

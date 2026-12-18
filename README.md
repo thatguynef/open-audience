@@ -77,7 +77,7 @@ Trigger the daily run locally with `curl -X POST http://openaudience.localhost:8
 ## Limits
 
 - Growth needs two daily reads; a new account shows its numbers today and lines from tomorrow.
-- A failed read is tried again the next day.
+- A failed read is tried again the next day. A new account's posts held back by a rate limit come a minute later.
 - YouTube video lists carry views only, no likes or comments.
 - Facebook reads Pages and LinkedIn reads company pages, not personal profiles. LinkedIn posts carry likes and comments, no shares or views.
 

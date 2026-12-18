@@ -1012,10 +1012,17 @@ describe("reads", () => {
         "/call/scrapecreators/v1/tiktok/profile",
         "/call/getxapi.x.user.profile",
       ]);
-      // Its profile was paid for and kept; its posts wait for tomorrow.
-      expect(await row(paid.id)).toMatchObject({
-        lastError: expect.stringMatching(/^Read the profile, not its posts/),
-      });
+      // Its profile was paid for and kept. Its posts wait for tomorrow, or,
+      // after a rate limit, for the history workflow a minute later.
+      expect(await row(paid.id)).toMatchObject(
+        status === 429
+          ? { lastError: null, backfillAt: expect.any(String) }
+          : {
+              lastError: expect.stringMatching(
+                /^Read the profile, not its posts/,
+              ),
+            },
+      );
     },
   );
 

@@ -248,6 +248,20 @@ export async function scrapeProfile(
   return withPosts(profile, steps, body);
 }
 
+/** The newest page of posts, for a first read whose posts didn't come. */
+export async function scrapeNewestPosts(
+  fetcher: typeof fetch,
+  platform: Platform,
+  handle: string,
+): Promise<Page> {
+  const steps = stepsFor(fetcher, platform, handle);
+  if (!steps.posts) throw unexpected();
+  const body = await steps.posts();
+  const posts = parsePosts(steps.readPosts, body);
+  if (!posts) throw unexpected();
+  return { posts, next: parseNext(steps.readNext, body) };
+}
+
 /** The page of older posts at `cursor`, newest first as the platform lists them. */
 export async function scrapeOlderPosts(
   fetcher: typeof fetch,
@@ -412,7 +426,7 @@ export function stopFor(response: Response): ScrapeError | null {
   if (response.status === 429) {
     const wait = response.headers.get("Retry-After");
     return new ScrapeError(
-      `treg asked to slow down${wait ? ` for ${wait} seconds` : ""}. The rest is read tomorrow.`,
+      `treg asked to slow down${wait ? ` for ${wait} seconds` : ""}.`,
       "stop",
       false,
       Number(wait) || 60,

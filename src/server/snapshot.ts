@@ -25,6 +25,7 @@ import { PLATFORMS, PLATFORM_SPECS } from "@/lib/platforms";
 import type { Profile } from "./profiles";
 import {
   ScrapeError,
+  scrapeNewestPosts,
   scrapeOlderPosts,
   scrapeProfile,
   stopFor,
@@ -46,6 +47,8 @@ import {
 // history workflow goes on from there in steps (readHistory), up to
 // HISTORY_USD for the handle; without it, later reads do. Each page is
 // reserved from the day's budget before it is sent.
+// A first read whose posts met a rate limit, or a timeout, leaves them to
+// the workflow too: it waits as treg asks, then reads the newest page.
 
 /** Posts are read back this far: the longest period. */
 const POSTS_WINDOW_DAYS = 90;
@@ -375,7 +378,8 @@ async function snapshotProfile(
   source: Source,
   { profile, prior }: Claim,
   now: Date,
-  halt: { reason: string | null },
+  /** Why the run stopped; `limited` when it was a rate limit, which a short wait gets past. */
+  halt: { reason: string | null; limited?: boolean },
   /** No page of posts goes out after this (epoch ms). */
   pagingUntil = Date.now() + PAGING_MS,
   /** Requests still out at this time (epoch ms) are aborted, so the read can store what it has. */
@@ -410,7 +414,11 @@ async function snapshotProfile(
           }
         : init,
     );
-    halt.reason ??= stopFor(response)?.message ?? null;
+    if (!halt.reason) {
+      const stop = stopFor(response);
+      halt.reason = stop?.message ?? null;
+      halt.limited = stop?.retryAfter != null;
+    }
     return response;
   };
   const still = and(
@@ -613,7 +621,16 @@ async function snapshotProfile(
     (post) => !seen.has(post.postId) && !!seen.add(post.postId),
   );
   const stats = scrape.profile;
-  const postsMessage = postsError && postsFailed(postsError.message);
+  // A first read whose posts met a rate limit, or the run's stop, leaves
+  // them to the history workflow, which waits and reads them.
+  const later = (error: ScrapeError | null) =>
+    !!error &&
+    (error.retryAfter !== null ||
+      (error.unsent && (!!halt.limited || error.kind === "transient")));
+  const handOff =
+    !profile.lastSnapshotAt && (later(postsError) || later(refusal));
+  const postsMessage =
+    postsError && !handOff ? postsFailed(postsError.message) : null;
   const [updated] = await db.batch([
     db
       .update(profiles)
@@ -623,13 +640,15 @@ async function snapshotProfile(
         lastSnapshotAt: now.toISOString(),
         // A first read that left older posts hands them to the workflow,
         // which starts within a quarter of a minute: the page shows it now.
-        ...(!profile.lastSnapshotAt && historyCursor
+        ...(!profile.lastSnapshotAt && (historyCursor || handOff)
           ? { backfillAt: now.toISOString() }
           : {}),
         // Unless the history workflow moved it on meanwhile.
         historyCursor: sql`CASE WHEN ${profiles.historyCursor} IS ${profile.historyCursor} THEN ${historyCursor} ELSE ${profiles.historyCursor} END`,
         catchUpUntil,
-        lastError: postsMessage ?? (refusal && postsFailed(refusal.message)),
+        lastError: handOff
+          ? null
+          : (postsMessage ?? (refusal && postsFailed(refusal.message))),
       })
       .where(still)
       .returning({ id: profiles.id }),
@@ -663,6 +682,7 @@ async function snapshotProfile(
   ]);
   if (!updated.length && postsError?.kind !== "stop")
     return { ok: true, requests, skipped: "changed" };
+  if (handOff) return { ok: true, requests, posts: kept.length };
   // The profile exists: a missing posts list isn't a missing account.
   if (postsError) {
     return {
@@ -959,6 +979,17 @@ export async function readHistory(
   // The last read was refused or failed: the next daily read goes on.
   if (profile.lastError) return { state: "done", pages: 0 };
   const start = profile.historyCursor;
+  // A first read handed its posts over: the newest page comes first.
+  let newest =
+    !start &&
+    isBackfilling(profile.backfillAt, now) &&
+    !(
+      await db
+        .select({ id: posts.postId })
+        .from(posts)
+        .where(eq(posts.profileId, profileId))
+        .limit(1)
+    ).length;
   const same = and(
     eq(profiles.orgId, orgId),
     eq(profiles.id, profileId),
@@ -969,7 +1000,7 @@ export async function readHistory(
     await db.update(profiles).set({ backfillAt: null }).where(same);
     return step;
   };
-  if (!start) return finish({ state: "done", pages: 0 });
+  if (!start && !newest) return finish({ state: "done", pages: 0 });
   let source: Source;
   try {
     source = await open();
@@ -1006,33 +1037,41 @@ export async function readHistory(
   let stopped: string | null = null;
   let failed = null as ScrapeError | null;
   let capped = false;
+  let readNewest = false;
   const visited = new Set<string>();
   // A step that reaches midnight UTC stops: the new day has its own budget.
-  while (cursor && Date.now() < until && utcDate(clock()) === day) {
+  while ((cursor || newest) && Date.now() < until && utcDate(clock()) === day) {
     if (!(await reservePage())) {
       stopped =
         "Today's request budget is used up. Older posts go on tomorrow.";
       break;
     }
-    if (!(await reserveHistoryPage(profile))) {
+    // The newest page is the first read's own, not history.
+    if (cursor && !(await reserveHistoryPage(profile))) {
       await release(orgId, day, 1);
       capped = true;
       break;
     }
-    visited.add(cursor);
+    if (cursor) visited.add(cursor);
     let page;
     try {
-      page = await scrapeOlderPosts(
-        source.fetch,
-        profile.platform,
-        profile.handle,
-        cursor,
-      );
+      page = cursor
+        ? await scrapeOlderPosts(
+            source.fetch,
+            profile.platform,
+            profile.handle,
+            cursor,
+          )
+        : await scrapeNewestPosts(
+            source.fetch,
+            profile.platform,
+            profile.handle,
+          );
     } catch (error) {
       const failure = unknownFailure(profile, error);
       if (failure.unsent) {
         await release(orgId, day, 1);
-        await releaseHistoryPage(profile);
+        if (cursor) await releaseHistoryPage(profile);
       } else pages += 1;
       // A failure for now (a 5xx, a timeout, a rate limit) is tried again;
       // any other ends the history for now, and the daily read goes on.
@@ -1042,6 +1081,8 @@ export async function readHistory(
       break;
     }
     pages += 1;
+    readNewest ||= newest;
+    newest = false;
     read.push(...withoutPinned(page.posts));
     // A cursor seen before would page in a circle.
     cursor =
@@ -1053,7 +1094,7 @@ export async function readHistory(
   const kept = newestFirst(read).filter(
     (post) => !seen.has(post.postId) && !!seen.add(post.postId),
   );
-  const ended = !cursor || !!stopped || capped;
+  const ended = (!cursor && !newest) || !!stopped || capped;
   // The posts while the account still has the cursor they were read from,
   // then the cursor moves on.
   const move = db
@@ -1065,6 +1106,23 @@ export async function readHistory(
     .where(same)
     .returning({ id: profiles.id });
   const store = storePosts(profileId, day, kept, account);
+  // The first read's day now has its posts.
+  if (readNewest)
+    store.push(
+      db
+        .update(profileSnapshots)
+        .set({ postsRead: true })
+        .where(
+          and(
+            eq(profileSnapshots.profileId, profileId),
+            eq(
+              profileSnapshots.date,
+              utcDate(new Date(profile.lastSnapshotAt)),
+            ),
+            account,
+          ),
+        ) as unknown as (typeof store)[number],
+    );
   const updated = (
     store.length
       ? (await db.batch([...store, move] as [typeof move])).at(-1)
