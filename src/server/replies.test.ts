@@ -14,7 +14,7 @@ vi.mock("@/db", () => ({
 }));
 
 const projects = await import("./projects");
-const { readMany } = await import("./snapshot");
+const { readMany, readHistory } = await import("./snapshot");
 const tabs = await import("./tabs");
 
 let db: TestDatabase;
@@ -173,6 +173,61 @@ describe("X replies", () => {
     expect(
       await counts(orgId, id, 7, new Date("2026-12-26T06:00:00Z")),
     ).toMatchObject({ current: null });
+  });
+
+  it("reads the replies a first read left in its workflow, right after it", async () => {
+    const orgId = "org-replies-workflow";
+    const id = await account(orgId);
+    const now = new Date("2026-12-15T06:00:00Z");
+    const { cursors, fetcher } = treg({ latest: now });
+    let down = true;
+    const flaky: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      if (down && url.searchParams.get("cursor") === "1")
+        return new Response("down", { status: 503 });
+      return fetcher(input, init);
+    };
+    const open = async () => ({ fetch: flaky }) as Source;
+    await readMany(open, orgId, [id], { clock: () => now });
+    const left = async () =>
+      (
+        await db
+          .select()
+          .from(schema.profiles)
+          .where(eq(schema.profiles.id, id))
+      )[0]!;
+    expect((await left()).repliesCursor).toBe("1");
+    expect(await counts(orgId, id, 30, now)).toMatchObject({ current: null });
+
+    // Still down: tried again in a later step, at no cost to the day's budget.
+    const budget = async () =>
+      (
+        await db
+          .select()
+          .from(schema.orgSettings)
+          .where(eq(schema.orgSettings.orgId, orgId))
+      )[0]!.requests;
+    const before = await budget();
+    expect(
+      await readHistory(open, orgId, id, { clock: () => now }),
+    ).toMatchObject({ state: "retry" });
+    expect(await budget()).toBe(before);
+
+    down = false;
+    cursors.length = 0;
+    let step;
+    do step = await readHistory(open, orgId, id, { clock: () => now });
+    while (step.state === "more");
+    expect(step.state).toBe("done");
+    expect(cursors).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+    expect(await left()).toMatchObject({
+      repliesCursor: null,
+      repliesFrom: "2026-09-16T06:00:00.000Z",
+      backfillAt: null,
+    });
+    expect(await counts(orgId, id, 30, now)).toMatchObject({
+      current: expect.any(Number),
+    });
   });
 
   it("stops older replies at the handle's cost cap and counts only periods read back to", async () => {

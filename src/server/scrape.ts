@@ -62,7 +62,13 @@ export class ScrapeError extends Error {
   ) {
     super(message);
   }
+
+  /** A timeout, no answer or a 5xx: worth trying again in a few minutes. */
+  retryable = false;
 }
+
+const tryLater = (message: string) =>
+  Object.assign(new ScrapeError(message, "transient"), { retryable: true });
 
 /** The fetch reads go through: treg's, through the Gateway. */
 export interface Source {
@@ -347,7 +353,7 @@ const INSTAGRAM_FIRST_PAGE = "first";
 
 const unexpected = () =>
   new ScrapeError(
-    "treg answered without the expected data. It's tried again tomorrow.",
+    "treg answered without the expected data. Next try: tomorrow.",
     "transient",
   );
 
@@ -413,16 +419,10 @@ async function request(
   } catch (error) {
     if (error instanceof ScrapeError) throw error;
     if (error instanceof DOMException && error.name === "TimeoutError") {
-      throw new ScrapeError(
-        "treg didn't answer in time. It's tried again tomorrow.",
-        "transient",
-      );
+      throw tryLater("treg didn't answer in time. Next try: tomorrow.");
     }
     console.error("treg request failed", url, error);
-    throw new ScrapeError(
-      "treg couldn't be reached. It's tried again tomorrow.",
-      "transient",
-    );
+    throw tryLater("treg couldn't be reached. Next try: tomorrow.");
   }
   const refusal = await gatewayRefusal(response);
   if (refusal) throw new ScrapeError(refusal.setup ?? refusal.message, "stop");
@@ -439,9 +439,8 @@ async function request(
     );
   }
   if (response.status >= 500) {
-    throw new ScrapeError(
-      `treg answered ${response.status}. It's tried again tomorrow.`,
-      "transient",
+    throw tryLater(
+      `treg answered ${response.status}. Next try: the next read.`,
     );
   }
   if (!response.ok) {
@@ -466,12 +465,15 @@ async function request(
   }
   if (body.success === false) {
     throw new ScrapeError(
-      `treg couldn't read this profile${str(body.message) ? ` (${body.message})` : ""}. It's tried again tomorrow.`,
+      `treg couldn't read this profile${str(body.message) ? ` (${body.message})` : ""}. Next try: tomorrow.`,
       "transient",
     );
   }
   return body;
 }
+
+/** Whether treg charges for an answer with this status: never for a 5xx or a 429. */
+export const charged = (status: number) => status !== 429 && status < 500;
 
 /** A refusal no other account can get past, known from the answer's status and headers alone. */
 export function stopFor(response: Response): ScrapeError | null {

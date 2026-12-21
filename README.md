@@ -26,7 +26,7 @@ The Gateway holds the token and sends it only to treg; the app never sees it. Op
 ## What it does
 
 - **Projects.** One project per brand. Add its accounts by handle or URL, or give its website and pick from the social links found there.
-- **Daily read.** A cron reads every account once a day at 06:00 UTC: followers, and views, likes, comments and shares of recent posts.
+- **Daily read.** A cron reads every account once a day at 06:00 UTC, and tries again until 08:00 the ones treg answered with an error it doesn't charge for: followers, and views, likes, comments and shares of recent posts.
 - **Accounts.** Followers, posts, engagement rate and views, follower growth per account, followers by platform and posting activity.
 - **Competition.** Competitors are brands with accounts on several platforms. See followers by platform side by side, new followers, posts and engagement against them, and posting activity per brand.
 - **Account.** One account's followers per day, posting calendar, engagement per post, and its best and newest posts. On X, also how many replies it wrote to other people's posts; replies in threads under its own posts don't count. Refresh now reads it again, an hour or more after its last read.
@@ -73,7 +73,7 @@ pnpm e2e        # browser tests, against a fake treg
 pnpm run deploy
 ```
 
-Trigger the daily run locally with `curl -X POST http://openaudience.localhost:8787/__everyapp/cron -d '0 6 * * *'`. It reads your accounts with the token in `.dev.vars`, so it spends from the treg balance. Tests never call the real API.
+Trigger the daily run locally with `curl -X POST http://openaudience.localhost:8787/__everyapp/cron -d '0,20,40 6 * * *'`. It reads your accounts with the token in `.dev.vars`, so it spends from the treg balance. Tests never call the real API.
 
 ## Limits
 

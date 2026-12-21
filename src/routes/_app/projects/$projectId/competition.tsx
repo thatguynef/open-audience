@@ -199,6 +199,7 @@ function CompetitionPage() {
           <UpdatedFooter
             lastReadAt={data.lastReadAt}
             warning={failedReads(brandAccounts)}
+            reading={reading.waiting > 0}
             status={
               <ReadingStatus
                 waiting={reading.waiting}

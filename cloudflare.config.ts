@@ -11,8 +11,9 @@ export default defineConfig((ctx) => ({
     manifest,
     entrypoint,
     ctx,
-    // The daily snapshot of every profile (src/server/snapshot.ts).
-    crons: ["0 6 * * *"],
+    // The daily snapshot of every profile (src/server/snapshot.ts), then
+    // runs that read what it left unread, such as a read treg answered 5xx.
+    crons: ["0,20,40 6 * * *", "0 8 * * *"],
     // A project's website is fetched like any visitor would, never through
     // the zone's origin. The Gateway is reached through its service binding.
     compatibilityFlags: ["global_fetch_strictly_public"],

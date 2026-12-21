@@ -152,12 +152,14 @@ export const tools = defineTools(
             input,
           );
           if (!added) return { profile, added, read: null };
-          await projects.startHistory(env, user.orgId, [profile]);
+          // Read here, then the workflow goes on with its older posts.
           const { readError } = await projects.readNew(
             () => openSource(env, user.orgId),
             user.orgId,
             { added: [profile] },
+            { background: false },
           );
+          await projects.startHistory(env, user.orgId, [profile]);
           return { profile, added, readError };
         }),
     },

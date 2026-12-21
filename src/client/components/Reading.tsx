@@ -16,8 +16,12 @@ import { ChartWaitingIllustration } from "./Illustrations";
 const POLL_MS = 3000;
 /** Older posts come a step, about a minute, at a time. */
 const HISTORY_POLL_MS = 10_000;
-/** A first read takes seconds; past this, it didn't run and the daily read picks the account up. */
-const GIVE_UP_MS = 90_000;
+/**
+ * A first read starts in its workflow within seconds and takes seconds more;
+ * one treg answered 5xx goes again after 2, 4 and 8 minutes. Past this, it's
+ * left to the daily read.
+ */
+const GIVE_UP_MS = 15 * 60_000;
 
 interface Readable {
   platform: Platform;
@@ -30,7 +34,7 @@ interface Readable {
 
 /**
  * Accounts saved but not read yet: a save reads them after it answers. The
- * page reloads its data until they are read, for a minute and a half.
+ * page reloads its data until they are read, for a quarter of an hour.
  */
 export function useReading(accounts: Readable[]) {
   const router = useRouter();

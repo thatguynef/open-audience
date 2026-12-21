@@ -45,24 +45,28 @@ async function attempt<T>(
 const source = (orgId: string) => () => openSource(env, orgId);
 
 /**
- * Reads new and re-handled accounts after the answer goes back, so a save
- * never waits on a platform; the page shows them as reading meanwhile.
+ * Reads new and re-handled accounts in their workflows, which no time limit
+ * cuts short, so a save never waits on a platform; the page shows them as
+ * reading meanwhile. Without the workflows, they're read after the answer.
  */
 function readLater(
   orgId: string,
   accounts: Parameters<typeof projects.readNew>[2],
 ): void {
   waitUntil(
-    projects.startHistory(env, orgId, [
-      ...(accounts.added ?? []),
-      ...(accounts.changed ?? []),
-    ]),
-  );
-  waitUntil(
     projects
-      .readNew(source(orgId), orgId, accounts)
-      .then(({ readError }) => {
-        if (readError) console.warn("first read", readError);
+      .startHistory(env, orgId, [
+        ...(accounts.added ?? []),
+        ...(accounts.changed ?? []),
+      ])
+      .then(async (started) => {
+        if (started) return;
+        const { readError } = await projects.readNew(
+          source(orgId),
+          orgId,
+          accounts,
+        );
+        if (readError) console.warn("first read without a workflow", readError);
       })
       .catch((error: unknown) => console.error("first read", error)),
   );

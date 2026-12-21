@@ -803,6 +803,7 @@ describe("reads", () => {
   ] as const)(
     "counts what a %i sends and nothing more",
     async (status, kind, sent) => {
+      const again = status === 429 || status >= 500;
       const orgId = `org-status-${status}`;
       const project = await projects.createProject(orgId, { name: "P" });
       const profile = await addAccount(orgId, {
@@ -825,22 +826,23 @@ describe("reads", () => {
         requests: sent,
       });
       expect(calls).toHaveLength(sent);
-      expect(await counter(orgId)).toBe(sent);
+      // The day's budget counts only what treg charged for.
+      expect(await counter(orgId)).toBe(again ? 0 : sent);
       const after = await row(profile.id);
-      // A request that went out is the day's attempt, whatever came back.
-      expect(after.lastAttemptAt).not.toBeNull();
+      // A request treg charged for is the day's attempt; a 5xx or a 429 leaves the day to a later read.
+      expect(after.lastAttemptAt === null).toBe(again);
+      expect(after.lastError).not.toBeNull();
       expect(after.paused).toBe(kind === "missing");
       expect(report.stopped !== null).toBe(kind === "stop");
-      if (kind !== "stop") return;
-      expect(
-        await readAt(
-          answering(200, xProfile, calls),
-          orgId,
-          profile.id,
-          new Date("2026-12-11T13:00:00Z"),
-        ),
-      ).toMatchObject({ skipped: "readToday" });
-      expect(calls).toHaveLength(sent);
+      const later = await readAt(
+        answering(200, xProfile, calls),
+        orgId,
+        profile.id,
+        new Date("2026-12-11T13:00:00Z"),
+      );
+      expect(later && "skipped" in later ? later.skipped : null).toBe(
+        again ? null : kind === "missing" ? "paused" : "readToday",
+      );
     },
   );
 
@@ -1137,7 +1139,7 @@ describe("reads", () => {
     ]);
     expect(await row(slow!.id)).toMatchObject({
       lastError:
-        "Read the profile, not its posts: The run stopped before they were sent. They're read tomorrow.",
+        "Read the profile, not its posts: The run stopped before they were sent. Next try: tomorrow.",
     });
   });
 

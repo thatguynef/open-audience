@@ -136,8 +136,8 @@ function deltaText(value: number, unit: "%" | "pt"): string {
 }
 
 /**
- * ▲ green or ▼ amber with the size of the change; nothing when it can't be
- * known. With `label`, the words stand in for the size: "▲ ahead".
+ * ▲ green or ▼ amber with the size of the change, a gray 0 without one;
+ * nothing when it can't be known. With `label`, the words stand in for the size: "▲ ahead".
  */
 export function DeltaMark({
   value,
@@ -151,7 +151,11 @@ export function DeltaMark({
 }) {
   if (value === null || !Number.isFinite(value)) return null;
   if (value === 0 && !label)
-    return <span className="font-mono text-xs text-muted-foreground">0</span>;
+    return (
+      <span className="font-mono text-xs text-muted-foreground">
+        {unit === "%" ? "0%" : "0"}
+      </span>
+    );
   const up = value > 0;
   return (
     <span
@@ -289,7 +293,9 @@ export function PeriodStrip({
   const followersPerDay =
     current.newFollowers === null || coveredDays <= 0
       ? null
-      : aDay(current.newFollowers / coveredDays, "new");
+      : current.newFollowers === 0
+        ? "No change"
+        : aDay(current.newFollowers / coveredDays, "new");
   const interactions = perPost(current.interactions, current.postsWithMetrics);
   return (
     <StatStrip>
@@ -518,6 +524,7 @@ export function UpdatedFooter({
   lastReadAt,
   timezone,
   status,
+  reading,
   warning,
   children,
 }: {
@@ -527,47 +534,56 @@ export function UpdatedFooter({
   warning?: ReadWarning;
   /** Beside the time, such as the accounts still being read. */
   status?: ReactNode;
+  /** Accounts are being read now: "Not read yet" would be wrong. */
+  reading?: boolean;
   children?: ReactNode;
 }) {
   const readTime = useDailyReadTime();
   return (
     <div className="flex min-h-4 flex-wrap items-center justify-between gap-3 text-xs leading-4 text-muted-foreground">
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="flex items-start gap-1.5">
-          <Clock
-            aria-hidden
-            className={cn("mt-0.5 size-3 shrink-0", warning && "text-warning")}
-            strokeWidth={2.2}
-          />
-          <span>
-            {lastReadAt
-              ? `Updated ${readDay(lastReadAt, timezone)}`
-              : !warning && `Not read yet. The first read runs at ${readTime}.`}
-            {lastReadAt && warning ? " · " : null}
-            {warning ? (
-              <Popover>
-                <PopoverTrigger
-                  openOnHover
-                  delay={100}
-                  className={cn(
-                    "underline decoration-dotted decoration-1 underline-offset-4 hover:decoration-foreground",
-                    focusRing,
-                  )}
-                >
-                  {warning.label}
-                </PopoverTrigger>
-                <PopoverContent
-                  align="start"
-                  className="w-72 gap-1.5 rounded-[10px] px-3.5 py-3 text-xs leading-4 shadow-[0_8px_24px_rgb(0_0_0/0.1)]"
-                >
-                  {warning.details.map((detail) => (
-                    <p key={detail}>{detail}</p>
-                  ))}
-                </PopoverContent>
-              </Popover>
-            ) : null}
+        {/* While a first read runs, its status says so instead. */}
+        {lastReadAt || warning || !reading ? (
+          <span className="flex items-start gap-1.5">
+            <Clock
+              aria-hidden
+              className={cn(
+                "mt-0.5 size-3 shrink-0",
+                warning && "text-warning",
+              )}
+              strokeWidth={2.2}
+            />
+            <span>
+              {lastReadAt
+                ? `Updated ${readDay(lastReadAt, timezone)}`
+                : !warning &&
+                  `Not read yet. The first read runs at ${readTime}.`}
+              {lastReadAt && warning ? " · " : null}
+              {warning ? (
+                <Popover>
+                  <PopoverTrigger
+                    openOnHover
+                    delay={100}
+                    className={cn(
+                      "underline decoration-dotted decoration-1 underline-offset-4 hover:decoration-foreground",
+                      focusRing,
+                    )}
+                  >
+                    {warning.label}
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="start"
+                    className="w-72 gap-1.5 rounded-[10px] px-3.5 py-3 text-xs leading-4 shadow-[0_8px_24px_rgb(0_0_0/0.1)]"
+                  >
+                    {warning.details.map((detail) => (
+                      <p key={detail}>{detail}</p>
+                    ))}
+                  </PopoverContent>
+                </Popover>
+              ) : null}
+            </span>
           </span>
-        </span>
+        ) : null}
         {status}
       </span>
       {children}

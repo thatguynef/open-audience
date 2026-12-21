@@ -901,12 +901,14 @@ export async function addProfile(
  * past the half minute the first read has. Never fails the save: without
  * it, the daily reads go on with them.
  */
+/** Starts each account's workflow, which reads it first; false when they couldn't start. */
 export async function startHistory(
   env: Env,
   orgId: string,
   accounts: Pick<Profile, "id" | "handle">[],
-): Promise<void> {
-  if (!accounts.length || !env.HISTORY_WORKFLOW) return;
+): Promise<boolean> {
+  if (!accounts.length) return true;
+  if (!env.HISTORY_WORKFLOW) return false;
   try {
     const { errors } = await env.HISTORY_WORKFLOW.createBatch({
       instances: accounts.map(({ id, handle }) => ({
@@ -914,31 +916,33 @@ export async function startHistory(
         params: { orgId, profileId: id, handle },
       })),
     });
-    if (errors.length) console.error("history workflow", errors);
+    if (!errors.length) return true;
+    console.error("history workflow", errors);
   } catch (error) {
     console.error("history workflow", error);
   }
+  return false;
 }
 
 /**
  * The first read of new and re-handled accounts, all at once and paging for
- * 18 seconds: it runs in the background, which a Worker allows 30. One the
- * platform says doesn't exist stays, paused, with its error on its card, for
- * the person to fix the handle; older posts the time didn't reach come with
- * the daily read.
+ * 18 seconds, when it can't run in their workflows. One the platform says
+ * doesn't exist stays, paused, with its error on its card, for the person to
+ * fix the handle; older posts the time didn't reach come with the daily read.
  */
 export async function readNew(
   open: () => Promise<Source>,
   orgId: string,
   { added = [], changed = [] }: { added?: Profile[]; changed?: Profile[] },
+  /** After the answer went back: a Worker keeps that work about 30 s. */
+  { background = true } = {},
 ): Promise<{ readError: string | null }> {
   const ids = [...added, ...changed].map((profile) => profile.id);
   if (!ids.length) return { readError: null };
   const { results, stopped, remaining } = await readMany(open, orgId, ids, {
     concurrency: ids.length,
     deadline: Date.now() + 18_000,
-    // The Worker keeps background work about 30 s after the response.
-    hardStop: Date.now() + 25_000,
+    hardStop: background ? Date.now() + 25_000 : Infinity,
   });
   const failed = ids
     .map((id) => results[id])

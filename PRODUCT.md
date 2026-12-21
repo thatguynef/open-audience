@@ -27,7 +27,8 @@ divided by followers, so it compares across platforms.
 
 Accounts are read once a day through treg. Every read is paid, failed ones
 too, so each account is read at most once a UTC day and each team has a daily
-request budget. A new account's last 90 days of posts cost at most $0.50, once.
+request budget. A read treg doesn't charge for (a 5xx or a 429) is tried again
+that morning. A new account's last 90 days of posts cost at most $0.50, once.
 
 ## Not in scope
 

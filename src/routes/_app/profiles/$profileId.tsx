@@ -209,6 +209,7 @@ function ProfilePage() {
       <UpdatedFooter
         lastReadAt={account.lastSnapshotAt}
         warning={account.lastError ? readWarning(account.lastError) : undefined}
+        reading={reading.waiting > 0}
         status={
           <ReadingStatus
             waiting={reading.waiting}
@@ -230,18 +231,25 @@ function AccountMenu({ detail }: { detail: AccountDetail }) {
   const [removing, setRemoving] = useState(false);
   // Opening the menu renders it again, so a wait that ended meanwhile lifts.
   const [menuOpen, setMenuOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const waiting =
     refresh.nextAt !== null && Date.parse(refresh.nextAt) > Date.now();
   const label = PLATFORM_SPECS[account.platform].label;
   async function refreshNow() {
+    setRefreshing(true);
+    // A read takes several seconds: the toast shows it's under way, then what came of it.
+    const id = toast.loading(`Refreshing @${account.handle}…`);
     try {
       const result = await refreshAccount({ data: { profileId: account.id } });
-      if (result.ok) toast(`Refreshed @${account.handle}`);
-      else toast.error(result.error);
+      await router.invalidate();
+      if (result.ok) toast.success(`Refreshed @${account.handle}`, { id });
+      else toast.error(result.error, { id });
     } catch (cause) {
-      toast.error(errorText(cause));
+      toast.error(errorText(cause), { id });
+      await router.invalidate();
+    } finally {
+      setRefreshing(false);
     }
-    await router.invalidate();
   }
   return (
     <>
@@ -257,7 +265,7 @@ function AccountMenu({ detail }: { detail: AccountDetail }) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">
           <DropdownMenuItem
-            disabled={waiting}
+            disabled={waiting || refreshing}
             onClick={refreshNow}
             className="justify-between gap-3"
           >

@@ -4,7 +4,7 @@ import {
   type WorkflowStep,
 } from "cloudflare:workers";
 import { openSource } from "./gateway";
-import { readHistory, type HistoryStep } from "./snapshot";
+import { readFirst, readHistory, type HistoryStep } from "./snapshot";
 
 interface HistoryParams {
   orgId: string;
@@ -25,7 +25,7 @@ const STEP = {
 
 /** About two hours of paging at most; the daily read goes on from there. */
 const MAX_STEPS = 120;
-/** The first read takes up to half a minute after the save. */
+/** A first read a Refresh or the daily read has under way when the workflow starts. */
 const MAX_WAITS = 10;
 /** Steps in a row whose page failed for now (a 5xx, a timeout, a rate limit) before the daily read takes over. */
 const MAX_FAILURES = 4;
@@ -33,23 +33,33 @@ const MAX_FAILURES = 4;
 const BACKOFF_SECONDS = 120;
 
 /**
- * Reads a new account's older posts after its first read, a minute of
- * paging per step, until it reaches 90 days back, the handle's cost cap or
+ * Reads a new account first, then its older posts, a minute of paging per step, until it reaches 90 days back, the handle's cost cap or
  * the day's budget. Work on the organization's behalf: no one is signed in.
  */
 export class HistoryWorkflow extends WorkflowEntrypoint<Env, HistoryParams> {
   async run(event: WorkflowEvent<HistoryParams>, step: WorkflowStep) {
     const { orgId, profileId, handle } = event.payload;
+    const open = () => openSource(this.env, orgId, { background: true });
+    // An answer treg didn't charge for is tried again after the same backoff.
+    for (let attempt = 0; ; attempt++) {
+      const first = await step.do(`first-read-${attempt}`, STEP, () =>
+        readFirst(open, orgId, profileId, handle),
+      );
+      if (first.error) console.warn("first read in its workflow", first.error);
+      // Not claimable: another read has it under way, which the steps below wait for.
+      if (first.read || !first.retry) break;
+      // Unread: the daily read picks it up, and its history with it.
+      if (attempt + 1 >= MAX_FAILURES) return;
+      await step.sleep(
+        `first-read-wait-${attempt}`,
+        `${Math.max(first.waitSeconds + 1, BACKOFF_SECONDS * 2 ** attempt)} seconds`,
+      );
+    }
     let waits = 0;
     let failures = 0;
     for (let index = 0; index < MAX_STEPS; index++) {
       const result: HistoryStep = await step.do(`page-${index}`, STEP, () =>
-        readHistory(
-          () => openSource(this.env, orgId, { background: true }),
-          orgId,
-          profileId,
-          { handle },
-        ),
+        readHistory(open, orgId, profileId, { handle }),
       );
       if (result.state === "waiting") {
         if (++waits > MAX_WAITS) return;

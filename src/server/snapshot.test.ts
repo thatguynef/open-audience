@@ -15,9 +15,8 @@ vi.mock("@/db", () => ({
 }));
 
 const projects = await import("./projects");
-const { readHistory, readMany, refreshOne, snapshotAll } = await import(
-  "./snapshot"
-);
+const { readFirst, readHistory, readMany, refreshOne, snapshotAll } =
+  await import("./snapshot");
 const tabs = await import("./tabs");
 const { exportData } = await import("./export");
 const settings = await import("./settings");
@@ -716,6 +715,83 @@ describe("older posts", () => {
 });
 
 describe("first read", () => {
+  it("reads a new account in its workflow once, however slow the answer", async () => {
+    const orgId = "org-first-workflow";
+    const project = await projects.createProject(orgId, { name: "Workflow" });
+    const [account] = await projects.addAccounts(orgId, {
+      projectId: project.id,
+      handles: { x: "patient" },
+    });
+    const calls: string[] = [];
+    const slow: typeof fetch = async (input, init) => {
+      calls.push(String(input));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      return fixtures(input, init);
+    };
+    const open = async () => direct(slow);
+    expect(await readFirst(open, orgId, account!.id, "other")).toMatchObject({
+      read: false,
+      retry: false,
+      error: null,
+    });
+    expect(calls).toHaveLength(0);
+    expect(await readFirst(open, orgId, account!.id, "patient")).toMatchObject({
+      read: true,
+      retry: false,
+      error: null,
+    });
+    const sent = calls.length;
+    expect(sent).toBeGreaterThan(0);
+    await readFirst(open, orgId, account!.id, "patient");
+    expect(calls).toHaveLength(sent);
+  });
+
+  it("tries a first read again after an answer treg didn't charge for, not after one it did", async () => {
+    const orgId = "org-first-again";
+    const project = await projects.createProject(orgId, { name: "Again" });
+    const [flaky, broken] = await projects
+      .addAccounts(orgId, {
+        projectId: project.id,
+        handles: { x: "flaky" },
+      })
+      .then(async (first) => [
+        first[0]!,
+        (
+          await projects.addAccounts(orgId, {
+            projectId: (await projects.createProject(orgId, { name: "B" })).id,
+            handles: { x: "broken" },
+          })
+        )[0]!,
+      ]);
+    let status = 503;
+    const open = async () =>
+      direct(async (input, init) =>
+        status === 200 ? fixtures(input, init) : new Response("{}", { status }),
+      );
+    expect(await readFirst(open, orgId, flaky!.id, "flaky")).toMatchObject({
+      read: false,
+      retry: true,
+    });
+    // Shown as still being read while its workflow waits to try again.
+    expect(
+      (
+        await db
+          .select()
+          .from(schema.profiles)
+          .where(eq(schema.profiles.id, flaky!.id))
+      )[0]!.lastError,
+    ).toBeNull();
+    status = 200;
+    expect(await readFirst(open, orgId, flaky!.id, "flaky")).toMatchObject({
+      read: true,
+    });
+    status = 400;
+    expect(await readFirst(open, orgId, broken!.id, "broken")).toMatchObject({
+      read: false,
+      retry: false,
+    });
+  });
+
   it("doesn't read again a handle the day's read already tried", async () => {
     const orgId = "org-first-retry";
     const project = await projects.createProject(orgId, { name: "First" });
@@ -726,7 +802,7 @@ describe("first read", () => {
     const calls: string[] = [];
     const down: typeof fetch = async (input) => {
       calls.push(String(input));
-      return new Response("{}", { status: 503 });
+      return new Response("{}", { status: 400 });
     };
     await readMany(async () => direct(down), orgId, [profile!.id]);
     expect(calls).toHaveLength(1);
@@ -734,6 +810,52 @@ describe("first read", () => {
       added: [profile!],
     });
     expect(calls).toHaveLength(1);
+  });
+
+  it("leaves posts that timed out or got a 5xx to the history workflow", async () => {
+    const orgId = "org-first-5xx";
+    const project = await projects.createProject(orgId, { name: "5xx" });
+    const [account] = await projects.addAccounts(orgId, {
+      projectId: project.id,
+      handles: { x: "flaky" },
+    });
+    const postsDown: typeof fetch = async (input, init) =>
+      new URL(String(input)).pathname.endsWith("profile")
+        ? fixtures(input, init)
+        : new Response("{}", { status: 503 });
+    await readMany(async () => direct(postsDown), orgId, [account!.id]);
+    const profileRow = async () =>
+      (
+        await db
+          .select()
+          .from(schema.profiles)
+          .where(eq(schema.profiles.id, account!.id))
+      )[0]!;
+    expect(await profileRow()).toMatchObject({ lastError: null });
+    expect((await profileRow()).backfillAt).not.toBeNull();
+    const requestsBefore = (
+      await db
+        .select()
+        .from(schema.orgSettings)
+        .where(eq(schema.orgSettings.orgId, orgId))
+    )[0]!.requests;
+    expect(
+      await readHistory(async () => direct(postsDown), orgId, account!.id),
+    ).toMatchObject({ state: "retry" });
+    expect(
+      (
+        await db
+          .select()
+          .from(schema.orgSettings)
+          .where(eq(schema.orgSettings.orgId, orgId))
+      )[0]!.requests,
+    ).toBe(requestsBefore);
+    await readHistory(async () => direct(fixtures), orgId, account!.id);
+    const stored = await db
+      .select()
+      .from(schema.posts)
+      .where(eq(schema.posts.profileId, account!.id));
+    expect(stored.length).toBeGreaterThan(0);
   });
 
   it("leaves posts a rate limit or the run's stop held back to the history workflow", async () => {
@@ -817,6 +939,10 @@ describe("Refresh now", () => {
     return profile!.id;
   };
   const at = (time: string, day = 15) => new Date(`2026-12-${day}T${time}Z`);
+  const profileRow = async (id: string) =>
+    (
+      await db.select().from(schema.profiles).where(eq(schema.profiles.id, id))
+    )[0]!;
   const requestsOf = async (orgId: string) =>
     (
       await db
@@ -929,7 +1055,7 @@ describe("Refresh now", () => {
     expect(calls).toHaveLength(3);
   });
 
-  it("is the day's read before 06:00, and a failed one waits for tomorrow", async () => {
+  it("is the day's read before 06:00, and one treg answered 5xx is read again that day", async () => {
     const orgId = "org-refresh-early";
     const id = await account(orgId);
     let down = true;
@@ -938,11 +1064,44 @@ describe("Refresh now", () => {
     );
     expect(await refreshOne(open, orgId, id, () => at("01:00:00"))).toEqual({
       ok: false,
-      error: "treg answered 503. It's tried again tomorrow.",
+      error: "treg answered 503. Next try: the next read.",
     });
-    down = false;
     await snapshotAll(() => open, { clock: () => at("06:00:00") });
+    down = false;
+    await snapshotAll(() => open, { clock: () => at("06:20:00") });
+    await snapshotAll(() => open, { clock: () => at("06:40:00") });
+    expect(calls.filter((url) => url.includes(orgId)).length).toBe(5);
+    expect(await profileRow(id)).toMatchObject({
+      lastError: null,
+      lastSnapshotAt: at("06:20:00").toISOString(),
+    });
+  });
+
+  it("counts against the day's budget only what treg charged for", async () => {
+    const orgId = "org-daily-partial";
+    const id = await account(orgId);
+    const { open } = counting(async (input, init) =>
+      new URL(String(input)).pathname.endsWith("profile")
+        ? fixtures(input, init)
+        : new Response("{}", { status: 503 }),
+    );
+    await snapshotAll(() => open, { clock: () => at("06:00:00") });
+    expect((await profileRow(id)).lastSnapshotAt).toBe(
+      at("06:00:00").toISOString(),
+    );
+    expect(await requestsOf(orgId)).toBe(1);
+  });
+
+  it("doesn't read again the same day after an answer treg charges for", async () => {
+    const orgId = "org-daily-charged";
+    const id = await account(orgId);
+    const { calls, open } = counting(
+      async () => new Response("{}", { status: 400 }),
+    );
+    await snapshotAll(() => open, { clock: () => at("06:00:00") });
+    await snapshotAll(() => open, { clock: () => at("06:20:00") });
     expect(calls.filter((url) => url.includes(orgId))).toHaveLength(1);
+    expect((await profileRow(id)).lastError).toBe("treg answered 400.");
   });
 
   it("counts against the day's request budget", async () => {

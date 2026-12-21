@@ -30,6 +30,7 @@ import {
   scrapeOlderPosts,
   scrapeProfile,
   scrapeReplies,
+  charged,
   stopFor,
   type FailureKind,
   type PostStats,
@@ -111,7 +112,14 @@ type SkipReason = keyof typeof SKIP_REASONS;
 type ReadResult =
   | { ok: true; requests: number; posts: number }
   | { ok: true; requests: number; skipped: SkipReason }
-  | { ok: false; requests: number; error: string; kind: FailureKind };
+  | {
+      ok: false;
+      requests: number;
+      error: string;
+      kind: FailureKind;
+      /** A rate limit: the seconds treg asked to wait. */
+      retryAfter?: number | null;
+    };
 
 export function utcDate(now: Date): string {
   return now.toISOString().slice(0, 10);
@@ -411,21 +419,24 @@ async function snapshotProfile(
   const reserved = PLATFORM_SPECS[profile.platform].requestsPerRead;
   const day = utcDate(now);
   let requests = 0;
+  let billed = 0;
   const counted: typeof fetch = async (input, init) => {
     if (halt.reason)
       throw new ScrapeError(
-        "The run stopped before they were sent. They're read tomorrow.",
+        "The run stopped before they were sent. Next try: tomorrow.",
         "stop",
         true,
       );
     const left = hardStop - Date.now();
     if (left <= 0)
       throw new ScrapeError(
-        "Time ran out before they were sent. They're read tomorrow.",
+        "Time ran out before they were sent. Next try: tomorrow.",
         "transient",
         true,
       );
     requests += 1;
+    // One without an answer may still have been paid for.
+    billed += 1;
     const response = await source.fetch(
       input,
       Number.isFinite(left)
@@ -437,6 +448,7 @@ async function snapshotProfile(
           }
         : init,
     );
+    if (!charged(response.status)) billed -= 1;
     if (!halt.reason) {
       const stop = stopFor(response);
       halt.reason = stop?.message ?? null;
@@ -470,28 +482,36 @@ async function snapshotProfile(
     0;
   const postsFailed = (message: string) =>
     `Read the profile, not its posts: ${message}`;
-  // A request that went out is the day's attempt, whatever came back.
+  // A request treg charged for is the day's attempt, whatever came back; with
+  // none, the day is left to a later read.
   const fail = async (error: ScrapeError): Promise<ReadResult> => {
     // The answer's own words: a Gateway refusal says how to set it up.
     if (error.kind === "stop" && !error.unsent) halt.reason = error.message;
     const { message, kind } = error;
     const update = db
       .update(profiles)
-      .set(
-        requests
-          ? { lastError: message, paused: kind === "missing" }
-          : { lastAttemptAt: prior.lastAttemptAt },
-      )
+      .set({
+        ...(requests ? { lastError: message } : {}),
+        ...(billed
+          ? { paused: kind === "missing" }
+          : { lastAttemptAt: prior.lastAttemptAt }),
+      })
       .where(still)
       .returning({ id: profiles.id });
-    const released = release(profile.orgId, day, reserved - requests);
+    const released = release(profile.orgId, day, reserved - billed);
     // The day goes back while the claim still holds, before the update undoes it.
-    const updated = requests
+    const updated = billed
       ? (await db.batch([update, released]))[0]
       : (await db.batch([giveBackDay(), update, released]))[1];
     if (!updated.length && kind !== "stop")
       return { ok: true, requests, skipped: "changed" };
-    return { ok: false, requests, error: message, kind };
+    return {
+      ok: false,
+      requests,
+      error: message,
+      kind,
+      retryAfter: error.retryAfter,
+    };
   };
   let scrape;
   try {
@@ -709,7 +729,7 @@ async function snapshotProfile(
       profile.repliesReadAt > cutoff ? profile.repliesReadAt : cutoff;
     const { came, left } = await newestReplies(until, CATCH_UP_PAGES, false);
     if (came && !(left && cutShort)) repliesReadAt = now.toISOString();
-    if (repliesCursor) {
+    if (repliesCursor && !backfilling) {
       repliesReach = null;
       repliesCursor = await pageBack(
         repliesCursor,
@@ -727,11 +747,13 @@ async function snapshotProfile(
     (post) => !seen.has(post.postId) && !!seen.add(post.postId),
   );
   const stats = scrape.profile;
-  // A first read whose posts met a rate limit, or the run's stop, leaves
-  // them to the history workflow, which waits and reads them.
+  // A first read whose posts met a rate limit, a timeout, a 5xx or the run's
+  // stop leaves them to the history workflow, which waits and reads them.
+  // An answer without the expected data was paid for: it isn't bought again.
   const later = (error: ScrapeError | null) =>
     !!error &&
     (error.retryAfter !== null ||
+      error.retryable ||
       (error.unsent && (!!halt.limited || error.kind === "transient")));
   const handOff =
     !profile.lastSnapshotAt && (later(postsError) || later(refusal));
@@ -789,7 +811,8 @@ async function snapshotProfile(
       }),
     ...storePosts(profile.id, day, kept, claimed),
     ...storeReplies(profile.id, readReplies, claimed),
-    release(profile.orgId, day, reserved - (requests - paged)),
+    // The day's count keeps only what treg charged for.
+    release(profile.orgId, day, reserved - (billed - paged)),
   ]);
   if (!updated.length && postsError?.kind !== "stop")
     return { ok: true, requests, skipped: "changed" };
@@ -818,7 +841,7 @@ function unknownFailure(profile: Profile, error: unknown): ScrapeError {
   if (error instanceof ScrapeError) return error;
   console.error("read failed", profile.id, error);
   return new ScrapeError(
-    "Couldn't read this account. It's tried again tomorrow.",
+    "Couldn't read this account. Next try: tomorrow.",
     "transient",
   );
 }
@@ -917,7 +940,7 @@ export async function readMany(
         result = {
           ok: false,
           requests: 0,
-          error: "Couldn't save this read. It's tried again tomorrow.",
+          error: "Couldn't save this read. Next try: tomorrow.",
           kind: "transient",
         };
       }
@@ -1061,9 +1084,9 @@ export type HistoryStep =
   | { state: "stopped"; pages: number; reason: string };
 
 /**
- * One step of reading an account's older posts after its first read: pages
- * back from its history cursor for `pagingMs`, within the handle's
- * HISTORY_USD and the day's budget, and stores what it read. Safe to run
+ * One step of reading an account's older replies, then its older posts,
+ * after its first read: pages back from its cursors for `pagingMs`, within
+ * the handle's caps and the day's budget, and stores what it read. Safe to run
  * again: it starts from the stored cursor and stores only while the account
  * still has that cursor and handle. Each step leaves a heartbeat in
  * `backfillAt` that keeps daily reads off the history; the last clears it.
@@ -1086,9 +1109,9 @@ export async function readHistory(
     .where(and(eq(profiles.orgId, orgId), eq(profiles.id, profileId)));
   if (!profile || profile.paused || (handle && profile.handle !== handle))
     return { state: "done", pages: 0 };
-  if (!profile.lastSnapshotAt) return { state: "waiting" };
   // The last read was refused or failed: the next daily read goes on.
   if (profile.lastError) return { state: "done", pages: 0 };
+  if (!profile.lastSnapshotAt) return { state: "waiting" };
   const start = profile.historyCursor;
   // A first read handed its posts over: the newest page comes first.
   let newest =
@@ -1111,7 +1134,8 @@ export async function readHistory(
     await db.update(profiles).set({ backfillAt: null }).where(same);
     return step;
   };
-  if (!start && !newest) return finish({ state: "done", pages: 0 });
+  if (!start && !newest && !profile.repliesCursor)
+    return finish({ state: "done", pages: 0 });
   let source: Source;
   try {
     source = await open();
@@ -1151,8 +1175,84 @@ export async function readHistory(
   let readNewest = false;
   let circled = false;
   const visited = new Set<string>();
+  /** A fetch that notes an answer treg didn't charge for, whose reservations go back. */
+  const watched = () => {
+    const seen = { uncharged: false };
+    const fetcher: typeof fetch = async (input, init) => {
+      const response = await source.fetch(input, init);
+      if (!charged(response.status)) seen.uncharged = true;
+      return response;
+    };
+    return { fetcher, seen };
+  };
+  /** What a page that failed leaves: its reservations back when nothing was charged, and why it stopped. */
+  const pageFailed = async (
+    error: unknown,
+    uncharged: boolean,
+    kind: HistoryKind | null,
+  ) => {
+    const failure = unknownFailure(profile, error);
+    if (!failure.unsent) pages += 1;
+    if (failure.unsent || uncharged) {
+      await release(orgId, day, 1);
+      if (kind) await releaseHistoryPage(profile, kind);
+    }
+    // A failure for now (a 5xx, a timeout, a rate limit) is tried again;
+    // any other ends the history for now, and the daily read goes on.
+    if (failure.kind === "transient" || failure.retryAfter !== null)
+      failed = failure;
+    else stopped = failure.message;
+  };
+  // An X account's replies first: they're fewer, and the Replies tile waits on them.
+  let repliesCursor = profile.repliesCursor;
+  let repliesFrom = profile.repliesFrom;
+  let repliesEnded = false;
+  const readReplies: ReplyStats[] = [];
+  const repliesVisited = new Set<string>();
+  while (repliesCursor && Date.now() < until && utcDate(clock()) === day) {
+    if (!(await reservePage())) {
+      stopped =
+        "Today's request budget is used up. Older posts go on tomorrow.";
+      break;
+    }
+    if (!(await reserveHistoryPage(profile, "replyPages"))) {
+      await release(orgId, day, 1);
+      repliesEnded = true;
+      break;
+    }
+    repliesVisited.add(repliesCursor);
+    const { fetcher, seen } = watched();
+    let page;
+    try {
+      page = await scrapeReplies(fetcher, profile.handle, repliesCursor);
+    } catch (error) {
+      await pageFailed(error, seen.uncharged, "replyPages");
+      break;
+    }
+    pages += 1;
+    readReplies.push(...page.replies);
+    const next =
+      !page.oldest || page.oldest <= cutoff ? null : (page.next ?? null);
+    if (!next) {
+      repliesCursor = null;
+      repliesFrom = cutoff;
+    } else if (repliesVisited.has(next)) {
+      // A cursor seen before would page in a circle: the replies stop short there.
+      repliesEnded = true;
+      break;
+    } else {
+      repliesCursor = next;
+      repliesFrom = page.oldest ?? repliesFrom;
+    }
+  }
   // A step that reaches midnight UTC stops: the new day has its own budget.
-  while ((cursor || newest) && Date.now() < until && utcDate(clock()) === day) {
+  while (
+    (cursor || newest) &&
+    !stopped &&
+    !failed &&
+    Date.now() < until &&
+    utcDate(clock()) === day
+  ) {
     if (!(await reservePage())) {
       stopped =
         "Today's request budget is used up. Older posts go on tomorrow.";
@@ -1166,30 +1266,18 @@ export async function readHistory(
     }
     if (cursor) visited.add(cursor);
     let page;
+    const { fetcher, seen } = watched();
     try {
       page = cursor
         ? await scrapeOlderPosts(
-            source.fetch,
+            fetcher,
             profile.platform,
             profile.handle,
             cursor,
           )
-        : await scrapeNewestPosts(
-            source.fetch,
-            profile.platform,
-            profile.handle,
-          );
+        : await scrapeNewestPosts(fetcher, profile.platform, profile.handle);
     } catch (error) {
-      const failure = unknownFailure(profile, error);
-      if (failure.unsent) {
-        await release(orgId, day, 1);
-        if (cursor) await releaseHistoryPage(profile);
-      } else pages += 1;
-      // A failure for now (a 5xx, a timeout, a rate limit) is tried again;
-      // any other ends the history for now, and the daily read goes on.
-      if (failure.kind === "transient" || failure.retryAfter !== null)
-        failed = failure;
-      else stopped = failure.message;
+      await pageFailed(error, seen.uncharged, cursor ? "pages" : null);
       break;
     }
     pages += 1;
@@ -1208,7 +1296,9 @@ export async function readHistory(
   const kept = newestFirst(read).filter(
     (post) => !seen.has(post.postId) && !!seen.add(post.postId),
   );
-  const ended = (!cursor && !newest) || !!stopped || capped || circled;
+  const postsLeft = !!(cursor || newest) && !capped && !circled;
+  const repliesLeft = !!repliesCursor && !repliesEnded;
+  const ended = !!stopped || (!postsLeft && !repliesLeft);
   // The posts while the account still has the cursor they were read from,
   // then the cursor moves on.
   const move = db
@@ -1217,10 +1307,16 @@ export async function readHistory(
       historyCursor: cursor,
       postsFrom: sql`COALESCE(${profiles.postsFrom}, ${cursor || newest ? null : cutoff})`,
       backfillAt: ended ? null : now.toISOString(),
+      // Unless a read moved the replies on meanwhile.
+      repliesCursor: sql`CASE WHEN ${profiles.repliesCursor} IS ${profile.repliesCursor} THEN ${repliesCursor} ELSE ${profiles.repliesCursor} END`,
+      repliesFrom: sql`CASE WHEN ${profiles.repliesCursor} IS ${profile.repliesCursor} THEN ${repliesFrom} ELSE ${profiles.repliesFrom} END`,
     })
     .where(same)
     .returning({ id: profiles.id });
-  const store = storePosts(profileId, day, kept, account);
+  const store = [
+    ...storePosts(profileId, day, kept, account),
+    ...storeReplies(profileId, readReplies, account),
+  ];
   // The first read's day now has its posts.
   if (readNewest)
     store.push(
@@ -1246,19 +1342,83 @@ export async function readHistory(
   // Another step or a new handle moved the account on: this one stops.
   if (!updated.length) return { state: "done", pages };
   if (stopped) return { state: "stopped", pages, reason: stopped };
-  if (failed && cursor)
+  if (failed && (postsLeft || repliesLeft))
     return {
       state: "retry",
       pages,
       reason: failed.message,
       waitSeconds: failed.retryAfter ?? 30,
     };
-  return cursor && !capped && !circled
+  return postsLeft || repliesLeft
     ? { state: "more", pages }
     : { state: "done", pages };
 }
 
-/** The cron has about 15 minutes; it starts no read after 10. */
+/**
+ * A new or re-handled account's first read, in its workflow, where no time
+ * limit cuts a slow answer short. Nothing when it was read meanwhile or its
+ * handle changed; whether the account has a read now, and if not, whether
+ * trying again costs nothing more today.
+ */
+export async function readFirst(
+  open: () => Promise<Source>,
+  orgId: string,
+  profileId: string,
+  handle: string,
+): Promise<{
+  read: boolean;
+  retry: boolean;
+  /** A rate limit's wait, in seconds, before trying again. */
+  waitSeconds: number;
+  error: string | null;
+}> {
+  const current = async () =>
+    (
+      await db
+        .select({ lastSnapshotAt: profiles.lastSnapshotAt })
+        .from(profiles)
+        .where(
+          and(
+            eq(profiles.orgId, orgId),
+            eq(profiles.id, profileId),
+            eq(profiles.handle, handle),
+          ),
+        )
+    )[0];
+  const before = await current();
+  const none = { retry: false, waitSeconds: 0, error: null };
+  if (!before) return { read: false, ...none };
+  if (before.lastSnapshotAt) return { read: true, ...none };
+  const { results, stopped } = await readMany(open, orgId, [profileId], {
+    deadline: Date.now() + HISTORY_STEP_MS,
+  });
+  const result = results[profileId];
+  const read = !!(await current())?.lastSnapshotAt;
+  // An answer treg didn't charge for gave the day back: it can go again.
+  const row = read ? null : await claimRow(orgId, profileId);
+  const retry = !!row && isClaimable(row);
+  // Its workflow tries again: the page goes on showing it as being read.
+  if (retry)
+    await db
+      .update(profiles)
+      .set({ lastError: null })
+      .where(
+        and(
+          eq(profiles.orgId, orgId),
+          eq(profiles.id, profileId),
+          eq(profiles.handle, handle),
+          isNull(profiles.lastSnapshotAt),
+        ),
+      );
+  return {
+    read,
+    retry,
+    waitSeconds: (result && !result.ok && result.retryAfter) || 0,
+    error: result ? (result.ok ? null : result.error) : stopped,
+  };
+}
+
+/** The cron has about 15 minutes; it starts no read after 10. Later runs that morning read what the first left unread. */
 const DAILY_RUN_MS = 10 * 60_000;
 
 /**
