@@ -276,6 +276,72 @@ export async function scrapeOlderPosts(
   return { posts, next: parseNext(steps.readOlderNext, body) };
 }
 
+export interface ReplyStats {
+  replyId: string;
+  conversationId: string | null;
+  publishedAt: string;
+}
+
+/**
+ * A page of an X account's replies, newest first, from its Replies tab;
+ * `cursor` null for the newest page. The tab also lists the posts replied
+ * to: only the account's own replies to someone else's post are kept.
+ */
+export async function scrapeReplies(
+  fetcher: typeof fetch,
+  handle: string,
+  cursor: string | null,
+): Promise<{
+  replies: ReplyStats[];
+  /** How far back the page reaches, by the account's own replies, or by its own posts when it has none; null when it has neither, which ends the paging. */
+  oldest: string | null;
+  next: string | null;
+}> {
+  const body = await request(
+    fetcher,
+    `${TREG}tikhub.x.twitter-web-fetch-user-tweet-replies`,
+    cursor ? { screen_name: handle, cursor } : { screen_name: handle },
+  );
+  const page = parsePosts((b) => xReplies(b, handle), body);
+  if (!page) throw unexpected();
+  return { ...page, next: parseNext((b) => str(b.data?.next_cursor), body) };
+}
+
+export function xReplies(
+  body: Json,
+  handle: string,
+): { replies: ReplyStats[]; oldest: string | null } | null {
+  const timeline = list(body.data?.timeline);
+  if (!timeline) return null;
+  const own = timeline.filter(
+    (tweet) =>
+      str(tweet.author?.screen_name)?.toLowerCase() === handle.toLowerCase(),
+  );
+  // A post of the account's own that starts a thread: replies under it aren't to someone else.
+  const threads = new Set(
+    own
+      .filter((tweet) => !tweet.in_reply_to_status_id_str)
+      .map((tweet) => str(tweet.tweet_id)),
+  );
+  // An old post of its own can show above a reply under it: the page
+  // reaches back as far as its own replies do.
+  const replied = own.filter((tweet) => tweet.in_reply_to_status_id_str);
+  const oldest =
+    (replied.length ? replied : own)
+      .flatMap((tweet) => iso(tweet.created_at) ?? [])
+      .sort()[0] ?? null;
+  const replies = own.flatMap((tweet) => {
+    const replyId = str(tweet.tweet_id);
+    const publishedAt = iso(tweet.created_at);
+    const conversationId = str(tweet.conversation_id);
+    if (!replyId || !publishedAt) return [];
+    if (!tweet.in_reply_to_status_id_str || threads.has(conversationId))
+      return [];
+    return [{ replyId, conversationId, publishedAt }];
+  });
+  return { replies, oldest };
+}
+
 /** The Instagram posts list's first page, which has no cursor of its own. */
 const INSTAGRAM_FIRST_PAGE = "first";
 
@@ -302,10 +368,10 @@ function parseProfile(
 }
 
 /** Null when the answer has no post list, or one the parser can't read. */
-function parsePosts(
-  read: (body: Json) => PostStats[] | null,
+function parsePosts<T = PostStats[]>(
+  read: (body: Json) => T | null,
   body: Json,
-): PostStats[] | null {
+): T | null {
   try {
     return read(body);
   } catch {

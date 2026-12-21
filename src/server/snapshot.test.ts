@@ -30,8 +30,17 @@ beforeAll(async () => {
 });
 afterAll(() => dispose?.());
 
+/** An X account's Replies tab with no replies. */
+const noReplies = () =>
+  new Response(JSON.stringify({ data: { timeline: [], next_cursor: null } }), {
+    status: 200,
+  });
+const isReplies = (input: RequestInfo | URL) =>
+  new URL(String(input)).pathname.endsWith("tweet-replies");
+
 /** The providers' answers through treg, served by path. */
 const fixtures: typeof fetch = async (input) => {
+  if (isReplies(input)) return noReplies();
   const { pathname } = new URL(String(input));
   const body = pathname.endsWith("profile") ? xProfile : xTweets;
   return new Response(JSON.stringify(body), { status: 200 });
@@ -68,7 +77,7 @@ describe("daily run", () => {
     };
     expect(await snapshotAll(sourceFor, { clock: () => now })).toMatchObject({
       read: 1,
-      requests: 2,
+      requests: 3,
       stopped: ["org-b: No key."],
     });
     expect(await snapshotAll(sourceFor, { clock: () => now })).toMatchObject({
@@ -108,13 +117,13 @@ describe("daily run", () => {
       }),
     ]);
     const forThis = calls.filter((url) => url.includes("race"));
-    expect(forThis).toHaveLength(2);
+    expect(forThis).toHaveLength(3);
     expect(manual.results[profile!.id]).toBeDefined();
     const [counter] = await db
       .select()
       .from(schema.orgSettings)
       .where(eq(schema.orgSettings.orgId, "org-race"));
-    expect(counter).toMatchObject({ requestsDate: "2026-12-14", requests: 2 });
+    expect(counter).toMatchObject({ requestsDate: "2026-12-14", requests: 3 });
   });
 
   it("keeps going when one organization's reads throw", async () => {
@@ -143,7 +152,10 @@ describe("daily run", () => {
 
 describe("older posts", () => {
   const now = new Date("2026-12-15T06:00:00Z");
-  /** An X timeline of a post every `hours`, newest first, 20 a page, behind a pinned post from long ago. */
+  /**
+   * An X timeline of a post every `hours`, newest first, 20 a page, behind a
+   * pinned post from long ago, and no replies; `calls` leaves out the replies.
+   */
   const timeline = (hours: number, pages = 100) => {
     const calls: string[] = [];
     const tweet = (i: number) => ({
@@ -153,6 +165,7 @@ describe("older posts", () => {
       likeCount: 1,
     });
     const fetcher: typeof fetch = async (input) => {
+      if (isReplies(input)) return noReplies();
       const url = new URL(String(input));
       calls.push(url.searchParams.get("cursor") ?? url.pathname);
       if (url.pathname.endsWith("profile"))
@@ -223,7 +236,7 @@ describe("older posts", () => {
     const first = await readMany(async () => direct(fetcher), orgId, [id], {
       clock: () => now,
     });
-    expect(first).toMatchObject({ read: 1, requests: 11 });
+    expect(first).toMatchObject({ read: 1, requests: 12 });
     expect(calls.slice(2)).toEqual([
       "1",
       "2",
@@ -240,9 +253,10 @@ describe("older posts", () => {
     expect(await row(id)).toMatchObject({
       historyCursor: null,
       historyPages: 9,
+      postsFrom: "2026-09-16T06:00:00.000Z",
     });
     expect(await settings.readState(orgId, now)).toMatchObject({
-      requestsToday: 11,
+      requestsToday: 12,
     });
 
     calls.length = 0;
@@ -266,6 +280,7 @@ describe("older posts", () => {
     expect(await row(id)).toMatchObject({
       historyCursor: "1",
       historyPages: 0,
+      postsFrom: null,
     });
 
     calls.length = 0;
@@ -277,6 +292,7 @@ describe("older posts", () => {
     expect(await row(id)).toMatchObject({
       historyCursor: null,
       historyPages: 8,
+      postsFrom: "2026-09-17T06:00:00.000Z",
     });
   });
 
@@ -456,10 +472,10 @@ describe("older posts", () => {
   it("stops paging at the day's budget and goes on another day", async () => {
     const orgId = "org-older-budget";
     const id = await account(orgId);
-    // The cap for one X account is 1624: the read's 2 leave room for 2 pages.
+    // The cap for one X account is 1626: the read's 3 leave room for 2 pages.
     await db
       .insert(schema.orgSettings)
-      .values({ orgId, requestsDate: "2026-12-15", requests: 1620 });
+      .values({ orgId, requestsDate: "2026-12-15", requests: 1621 });
     const { calls, fetcher } = timeline(12);
     await readMany(async () => direct(fetcher), orgId, [id], {
       clock: () => now,
@@ -470,7 +486,7 @@ describe("older posts", () => {
       historyPages: 2,
     });
     expect(await settings.readState(orgId, now)).toMatchObject({
-      requestsToday: 1624,
+      requestsToday: 1626,
     });
   });
   describe("in the background", () => {
@@ -512,6 +528,7 @@ describe("older posts", () => {
         historyCursor: null,
         backfillAt: null,
         historyPages: 9,
+        postsFrom: "2026-09-16T06:00:00.000Z",
       });
       // Nothing left: a second step sends nothing.
       calls.length = 0;
@@ -545,10 +562,10 @@ describe("older posts", () => {
     it("stops at the day's budget and leaves the rest to the daily read", async () => {
       const orgId = "org-history-budget";
       const { id, fetcher } = await firstReadCutShort(orgId);
-      // The cap for one X account is 1624: room for 2 pages.
+      // The cap for one X account is 1626: room for 2 pages.
       await db
         .update(schema.orgSettings)
-        .set({ requests: 1622 })
+        .set({ requests: 1624 })
         .where(eq(schema.orgSettings.orgId, orgId));
       expect(
         await readHistory(async () => direct(fetcher), orgId, id, {
@@ -628,7 +645,12 @@ describe("older posts", () => {
         }),
       ).toEqual({ state: "done", pages: 2 });
       expect(calls).toEqual(["1", "2"]);
-      expect(await row(id)).toMatchObject({ historyCursor: null });
+      // Its posts aren't known back to the cutoff.
+      expect(await row(id)).toMatchObject({
+        historyCursor: "2",
+        backfillAt: null,
+        postsFrom: null,
+      });
     });
 
     it("stops without trying again on a page the platform refuses for good", async () => {
@@ -808,7 +830,7 @@ describe("Refresh now", () => {
     const id = await account(orgId);
     const { calls, open } = counting();
     await readMany(open, orgId, [id], { clock: () => at("06:00:00") });
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
 
     const [first, second] = await Promise.all([
       refreshOne(open, orgId, id, () => at("09:00:00")),
@@ -819,13 +841,13 @@ describe("Refresh now", () => {
       ok: false,
       error: "Read less than an hour ago.",
     });
-    expect(calls).toHaveLength(4);
-    expect(await requestsOf(orgId)).toBe(4);
+    expect(calls).toHaveLength(6);
+    expect(await requestsOf(orgId)).toBe(6);
 
     expect((await refreshOne(open, orgId, id, () => at("10:00:00"))).ok).toBe(
       true,
     );
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(9);
     await snapshotAll(() => open, { clock: () => at("12:00:00") });
     expect(
       calls.filter(
@@ -847,14 +869,14 @@ describe("Refresh now", () => {
       return open();
     };
     expect((await refreshOne(opening, orgId, id, () => now)).ok).toBe(true);
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(6);
     await readMany(open, orgId, [id], { clock: () => now });
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(6);
     const [counter] = await db
       .select()
       .from(schema.orgSettings)
       .where(eq(schema.orgSettings.orgId, orgId));
-    expect(counter).toMatchObject({ requestsDate: "2026-12-15", requests: 2 });
+    expect(counter).toMatchObject({ requestsDate: "2026-12-15", requests: 3 });
   });
 
   it("waits an hour from the handle's last read, across removing it, adding it again and midnight", async () => {
@@ -878,7 +900,7 @@ describe("Refresh now", () => {
       ok: false,
       error: "Read less than an hour ago.",
     });
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
     expect(
       await tabs.accountPage(orgId, { profileId: id, days: 7 }, at("00:10:00")),
     ).toMatchObject({ refresh: { nextAt: "2026-12-15T00:30:00.000Z" } });
@@ -900,11 +922,11 @@ describe("Refresh now", () => {
     );
     letThrough();
     expect((await daily).read).toBe(1);
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
     expect((await refreshOne(open, orgId, id, () => at("06:59:00"))).ok).toBe(
       false,
     );
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
   });
 
   it("is the day's read before 06:00, and a failed one waits for tomorrow", async () => {
@@ -929,14 +951,14 @@ describe("Refresh now", () => {
     await db.insert(schema.orgSettings).values({
       orgId,
       requestsDate: "2026-12-15",
-      requests: 1623,
+      requests: 1624,
     });
     const { calls, open } = counting();
     expect(
       await refreshOne(open, orgId, id, () => new Date("2026-12-15T09:00:00Z")),
     ).toMatchObject({ ok: false, error: expect.stringMatching(/budget/) });
     expect(calls).toHaveLength(0);
-    expect(await requestsOf(orgId)).toBe(1623);
+    expect(await requestsOf(orgId)).toBe(1624);
   });
 
   it("stops at a refused key and isn't tried again within the hour", async () => {
@@ -1009,12 +1031,12 @@ describe(`${MAX_PROFILES} accounts`, () => {
     expect(first).toMatchObject({
       read: MAX_PROFILES,
       failed: 0,
-      requests: 2 * MAX_PROFILES,
+      requests: 3 * MAX_PROFILES,
       stopped: null,
     });
     // A day later each post has one more like, so every post gained in the period.
     const liked: typeof fetch = async (input) => {
-      if (new URL(String(input)).pathname.endsWith("profile"))
+      if (!new URL(String(input)).pathname.endsWith("posts"))
         return fixtures(input);
       const tweets = xTweets.tweets.map((tweet) => ({
         ...tweet,
@@ -1033,8 +1055,8 @@ describe(`${MAX_PROFILES} accounts`, () => {
       await settings.readState(orgId, new Date("2026-12-11T12:00:00Z")),
     ).toMatchObject({
       accounts: MAX_PROFILES,
-      requestsToday: 2 * MAX_PROFILES,
-      dailyCap: 104 * MAX_PROFILES + 20 + 1500,
+      requestsToday: 3 * MAX_PROFILES,
+      dailyCap: 106 * MAX_PROFILES + 20 + 1500,
     });
 
     const now = new Date("2026-12-11T12:00:00Z");

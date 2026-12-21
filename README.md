@@ -4,7 +4,7 @@ Social analytics for your brand and your competitors on X, Instagram, TikTok, Yo
 
 ![A project in OpenAudience: followers, growth and posting activity across six platforms](docs/screenshot.png)
 
-- **Cheap.** Ten accounts cost about $0.75 a month in API calls, billed by [treg](https://treg.to).
+- **Cheap.** Ten accounts cost about $0.80 a month in API calls, billed by [treg](https://treg.to).
 - **No logins.** It reads public profiles with one token: no OAuth and no per-platform apps, so a competitor's accounts are tracked the same way as yours.
 - **Yours.** It runs on your Gateway, in your Cloudflare account. The numbers stay there, and your agent can ask about them through MCP.
 
@@ -29,15 +29,15 @@ The Gateway holds the token and sends it only to treg; the app never sees it. Op
 - **Daily read.** A cron reads every account once a day at 06:00 UTC: followers, and views, likes, comments and shares of recent posts.
 - **Accounts.** Followers, posts, engagement rate and views, follower growth per account, followers by platform and posting activity.
 - **Competition.** Competitors are brands with accounts on several platforms. See followers by platform side by side, new followers, posts and engagement against them, and posting activity per brand.
-- **Account.** One account's followers per day, posting calendar, engagement per post, and its best and newest posts. Refresh now reads it again, an hour or more after its last read.
+- **Account.** One account's followers per day, posting calendar, engagement per post, and its best and newest posts. On X, also how many replies it wrote to other people's posts; replies in threads under its own posts don't count. Refresh now reads it again, an hour or more after its last read.
 - **Export.** Accounts, their daily readings and their posts' latest numbers as CSV or JSON.
 - **MCP tools.** Through your Gateway's MCP address an agent can answer "which of my posts did best this week" (`top_posts`) or "how do I compare to my competitors" (`compare_competitors`), read `list_projects`, `project_accounts` and `account_history`, and add, refresh or remove accounts. The tools read the same numbers as the pages. Settings → AI clients shows the address and the Claude Code command.
 
 ## Cost
 
-One read per account per day, at treg's prices: about $0.0007 for X, $0.001 for LinkedIn, $0.002 for Instagram and $0.004 for TikTok, YouTube and Facebook. Ten accounts across those platforms come to about $0.75 a month. Plus Cloudflare Workers, which an EveryApp Gateway already runs on. Settings shows the monthly estimate, per project and account.
+One read per account per day, at treg's prices: about $0.0017 for X with its replies, $0.001 for LinkedIn, $0.002 for Instagram and $0.004 for TikTok, YouTube and Facebook. Ten accounts across those platforms come to about $0.80 a month. Plus Cloudflare Workers, which an EveryApp Gateway already runs on. Settings shows the monthly estimate, per project and account.
 
-A new account also gets its posts from the last 90 days, a page at a time: what fits in its first read, the rest in the background over the next minutes, as a Cloudflare Workflow. That costs at most $0.50 per account, once. A page holds about 20 posts on X, 10 to 30 on TikTok, YouTube, Instagram and LinkedIn, and 3 on Facebook, so on Facebook $0.50 reaches back about 800 posts.
+A new account also gets its posts from the last 90 days, a page at a time: what fits in its first read, the rest in the background over the next minutes, as a Cloudflare Workflow. That costs at most $0.50 per account, once. A page holds about 20 posts on X, 10 to 30 on TikTok, YouTube, Instagram and LinkedIn, and 3 on Facebook, so on Facebook $0.50 reaches back about 800 posts. An X account's replies from the last 90 days come in its first reads too, at most $0.10 per account.
 
 What bounds the spend:
 
@@ -50,11 +50,12 @@ What bounds the spend:
 
 To change a limit, edit its constant and deploy again:
 
-| Limit                       | Default | Constant                                        |
-| --------------------------- | ------- | ----------------------------------------------- |
-| Accounts per organization   | 100     | `MAX_PROFILES` in `src/server/profiles.ts`      |
-| Older posts per new account | $0.50   | `HISTORY_USD` in `src/server/snapshot.ts`       |
-| How far back posts go       | 90 days | `POSTS_WINDOW_DAYS` in `src/server/snapshot.ts` |
+| Limit                       | Default | Constant                                          |
+| --------------------------- | ------- | ------------------------------------------------- |
+| Accounts per organization   | 100     | `MAX_PROFILES` in `src/server/profiles.ts`        |
+| Older posts per new account | $0.50   | `HISTORY_USD` in `src/server/snapshot.ts`         |
+| How far back posts go       | 90 days | `POSTS_WINDOW_DAYS` in `src/server/snapshot.ts`   |
+| Older replies per X account | $0.10   | `REPLIES_HISTORY_USD` in `src/server/snapshot.ts` |
 
 Page prices are `usdPerPage` in `src/lib/platforms.ts`; update them when treg's prices change, since the history cap and the cost estimate use them.
 

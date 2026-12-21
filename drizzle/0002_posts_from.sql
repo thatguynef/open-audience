@@ -1,0 +1,1 @@
+ALTER TABLE `profiles` ADD `posts_from` text;

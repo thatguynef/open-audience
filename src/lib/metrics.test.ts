@@ -173,6 +173,33 @@ describe("posts", () => {
     ).toEqual([null, null]);
   });
 
+  it("knows the days back to where older posts were all read", () => {
+    const account: AccountRows = {
+      platform: "x",
+      readings: [
+        {
+          date: "2026-12-10",
+          followers: 10,
+          postsCount: null,
+          postsRead: true,
+        },
+      ],
+      posts: [post("2026-12-10T12:00:00Z", 5)],
+    };
+    const dates = ["2026-12-08", "2026-12-09", "2026-12-10"];
+    expect(dailyPosts(localize(account, "UTC"), dates)).toEqual([
+      null,
+      null,
+      1,
+    ]);
+    expect(
+      dailyPosts(
+        localize({ ...account, postsFrom: "2026-09-11T06:00:00.000Z" }, "UTC"),
+        dates,
+      ),
+    ).toEqual([0, 0, 1]);
+  });
+
   it("computes engagement over posts with metrics and leaves views out where a platform has none", () => {
     const account: AccountRows = {
       platform: "instagram",

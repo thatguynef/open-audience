@@ -420,7 +420,7 @@ function Data({ page }: { page: Page }) {
       </Row>
       <Row
         label="Estimated cost"
-        help="Every account read once a day for 30 days, at treg's prices. A new account also costs up to $0.50 once, for its last 90 days of posts."
+        help="Every account read once a day for 30 days, at treg's prices. A new account also costs up to $0.50 once, for its last 90 days of posts, and an X account up to $0.10 more, for its replies."
       >
         <CostBreakdown
           dollarsPerMonth={state.dollarsPerMonth}

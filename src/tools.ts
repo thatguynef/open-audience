@@ -142,7 +142,7 @@ export const tools = defineTools(
         }),
     },
     add_profile: {
-      description: `Track a public account on X, Instagram, TikTok, YouTube, Facebook (a Page), or LinkedIn (a company page) in a project, as its own account or a competitor's, and read it now. A handle the team already tracks is returned as it is, without a read. A read costs 1-2 paid requests a day; the first one also starts reading back through up to 90 days of posts, which go on in the background for a few minutes, for at most $0.50 per handle. At most ${MAX_PROFILES} accounts for the team.`,
+      description: `Track a public account on X, Instagram, TikTok, YouTube, Facebook (a Page), or LinkedIn (a company page) in a project, as its own account or a competitor's, and read it now. A handle the team already tracks is returned as it is, without a read. A read costs 1-3 paid requests a day; the first one also starts reading back through up to 90 days of posts, which go on in the background for a few minutes, for at most $0.50 per handle, and on X through 90 days of replies, for at most $0.10 more. At most ${MAX_PROFILES} accounts for the team.`,
       risk: "write",
       input: projects.addProfileInput,
       handler: (input, { user, env }) =>
@@ -163,7 +163,7 @@ export const tools = defineTools(
     },
     refresh_profile: {
       description:
-        "Read an account now instead of waiting for the daily read. Each account is read at most once a day, and the team's reads at most a daily budget of requests. Costs 1-2 paid requests when it reads, plus a page per batch of posts newer than the last read.",
+        "Read an account now instead of waiting for the daily read. Each account is read at most once a day, and the team's reads at most a daily budget of requests. Costs 1-3 paid requests when it reads, plus a page per batch of posts, or of X replies, newer than the last read.",
       risk: "write",
       input: profileIdInput,
       handler: (input, { user, env }) =>

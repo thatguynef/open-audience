@@ -22,6 +22,7 @@ import {
   posts,
   profileSnapshots,
   profiles,
+  replies,
 } from "@/db/schema";
 import { profileUrl } from "@/lib/handles";
 import type { AccountView, BrandView } from "@/lib/competition";
@@ -176,6 +177,7 @@ async function accountViews(
                 },
               ],
         posts: postRows.filter((post) => post.profileId === row.id),
+        postsFrom: row.postsFrom,
       },
       settings.timezone,
     );
@@ -333,10 +335,11 @@ async function accountDetail(
 ) {
   const scope = and(eq(profiles.orgId, orgId), eq(profiles.id, row.id));
   const settings = await getSettings(orgId);
-  const [project, { views, period }, gains] = await Promise.all([
+  const [project, { views, period }, gains, replyCounts] = await Promise.all([
     findProject(orgId, row.projectId),
     accountViews([row], scope, days, settings, now),
     periodGains(scope, days, settings, now),
+    countReplies(row, scope, days, settings, now),
   ]);
   const account = views[0]!;
   const newest = withDays(
@@ -385,6 +388,55 @@ async function accountDetail(
     ),
     newestPosts: newest.slice(0, 10).map((post) => rated(post)),
     lastPostAt,
+    replies: replyCounts,
+  };
+}
+
+/**
+ * An X account's replies to other people's posts in the period and the one
+ * before, by local day; a period the replies read so far don't cover has no
+ * count. Null before its replies were first read.
+ */
+async function countReplies(
+  row: Profile,
+  scope: SQL | undefined,
+  days: Period,
+  settings: Settings,
+  now: Date,
+) {
+  if (!row.repliesFrom) return null;
+  const { currentLocal, previousLocal } = periodsOf(days, settings, now);
+  const rows = await db
+    .select({ publishedAt: replies.publishedAt })
+    .from(replies)
+    .innerJoin(profiles, eq(profiles.id, replies.profileId))
+    .where(
+      and(
+        scope,
+        // A day early: the time zone can move a reply onto the period's first day.
+        gte(replies.publishedAt, periodDates(previousLocal[0]!, 1)[0]!),
+        // Not in a thread under the account's own post.
+        sql`NOT EXISTS (SELECT 1 FROM ${posts} WHERE ${posts.profileId} = ${replies.profileId} AND ${posts.postId} = ${replies.conversationId})`,
+      ),
+    );
+  const local = rows.map((reply) =>
+    localDate(reply.publishedAt, settings.timezone),
+  );
+  const count = (dates: string[]) => {
+    const inPeriod = new Set(dates.slice(1));
+    return local.filter((date) => inPeriod.has(date)).length;
+  };
+  // Known for the whole period: read since before its first day began, and
+  // through the day before its last, which today's read may still be due on.
+  const from = localDate(row.repliesFrom, settings.timezone);
+  const through = localDate(row.repliesReadAt!, settings.timezone);
+  const covers = (dates: string[]) =>
+    from < dates[1]! && through >= dates.at(-2)!;
+  const current = covers(currentLocal) ? count(currentLocal) : null;
+  return {
+    current,
+    previous: covers(previousLocal) ? count(previousLocal) : null,
+    perDay: current === null ? null : current / days,
   };
 }
 

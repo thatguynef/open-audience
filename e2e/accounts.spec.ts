@@ -26,6 +26,7 @@ test("reads new accounts and shows their numbers", async ({ page }) => {
   await expect(page.getByText(`@${x}`)).toBeVisible();
   await expect(page.getByText(count(fakeFollowers(x))).first()).toBeVisible();
   await expect(page.getByText(`Post 0 from ${x}`)).toBeVisible();
+  await expect(page.getByText("Replies", { exact: true })).toBeVisible();
 });
 
 test("edits and removes an account", async ({ page }) => {

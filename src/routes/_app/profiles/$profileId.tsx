@@ -170,7 +170,7 @@ function ProfilePage() {
           </>
         }
       />
-      <PeriodStrip accounts={[account]} />
+      <PeriodStrip accounts={[account]} replies={detail.replies} />
       <div className="grid items-start gap-4 lg:auto-rows-[minmax(25.25rem,auto)] lg:grid-cols-[1.67fr_1fr]">
         <GrowthCard
           rows={[

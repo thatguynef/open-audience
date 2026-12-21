@@ -31,12 +31,19 @@ beforeAll(async () => {
 });
 afterAll(() => dispose?.());
 
+/** An X account's Replies tab with no replies. */
+const noReplies = { data: { timeline: [], next_cursor: null } };
+
 const counting = () => {
   const calls: string[] = [];
   const fetcher: typeof fetch = async (input) => {
     const { pathname } = new URL(String(input));
     calls.push(pathname);
-    const body = pathname.endsWith("profile") ? xProfile : xTweets;
+    const body = pathname.endsWith("profile")
+      ? xProfile
+      : pathname.endsWith("tweet-replies")
+        ? noReplies
+        : xTweets;
     return new Response(JSON.stringify(body), { status: 200 });
   };
   return { fetcher, calls };
@@ -714,8 +721,8 @@ describe("reads", () => {
     expect(
       [a, b].filter((result) => result?.ok && "posts" in result),
     ).toHaveLength(1);
-    expect(calls).toHaveLength(2);
-    expect(await counter("org-8")).toBe(2);
+    expect(calls).toHaveLength(3);
+    expect(await counter("org-8")).toBe(3);
     expect(
       await readAt(
         fetcher,
@@ -735,9 +742,9 @@ describe("reads", () => {
       ),
     ).toMatchObject({
       ok: true,
-      requests: 2,
+      requests: 3,
     });
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(6);
   });
 
   it("tries a failed account once a day", async () => {
@@ -1163,14 +1170,14 @@ describe("reads", () => {
       platform: "x",
       handle: "a",
     });
-    // One X account: 2 requests a day, so the cap is 2 * 2 + 100 pages + 20 + 1500 for older posts.
+    // One X account: 3 requests a day, so the cap is 2 * 3 + 100 pages + 20 + 1500 for older posts.
     expect(
       await settings.readState("org-budget", new Date("2026-12-11T06:00:00Z")),
-    ).toMatchObject({ dailyCap: 1624 });
+    ).toMatchObject({ dailyCap: 1626 });
     await db.insert(schema.orgSettings).values({
       orgId: "org-budget",
       requestsDate: "2026-12-11",
-      requests: 1623,
+      requests: 1624,
     });
     const { fetcher, calls } = counting();
     expect(
@@ -1184,7 +1191,7 @@ describe("reads", () => {
       skipped: "budget",
     });
     expect(calls).toEqual([]);
-    expect(await counter("org-budget")).toBe(1623);
+    expect(await counter("org-budget")).toBe(1624);
     expect(
       await readAt(
         fetcher,
@@ -1193,7 +1200,7 @@ describe("reads", () => {
         new Date("2026-12-12T07:00:00Z"),
       ),
     ).toMatchObject({ ok: true });
-    expect(await counter("org-budget")).toBe(2);
+    expect(await counter("org-budget")).toBe(3);
   });
 
   it("refuses a claim dated before the day the budget already counts", async () => {
@@ -1230,12 +1237,12 @@ describe("reads", () => {
       c!.added[0]!.id,
       new Date("2026-12-12T00:00:02Z"),
     );
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(6);
     const [budget] = await db
       .select()
       .from(schema.orgSettings)
       .where(eq(schema.orgSettings.orgId, "org-midnight"));
-    expect(budget).toMatchObject({ requestsDate: "2026-12-12", requests: 4 });
+    expect(budget).toMatchObject({ requestsDate: "2026-12-12", requests: 6 });
   });
 
   it("tries a handle once a day, even when its account is removed and added again", async () => {
@@ -1269,7 +1276,7 @@ describe("reads", () => {
     expect(await readAt(fetcher, "org-readd", second.id, now)).toMatchObject({
       skipped: "readToday",
     });
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(6);
     expect(
       await settings.readState("org-readd", new Date("2026-12-11T12:00:00Z")),
     ).toMatchObject({ unread: 0 });
@@ -1309,7 +1316,7 @@ describe("reads", () => {
     expect(await readAt(fetcher, orgId, profile.id, now)).toMatchObject({
       skipped: "readToday",
     });
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(6);
     expect(await row(profile.id)).toMatchObject({
       handle: "first",
       avatarUrl: null,
@@ -1437,7 +1444,9 @@ describe("stale reads", () => {
             ...xProfile,
             data: { ...xProfile.data, name: "New Name", followers: 42 },
           }
-        : { tweets: [] };
+        : pathname.endsWith("tweet-replies")
+          ? noReplies
+          : { tweets: [] };
       return new Response(JSON.stringify(body), { status: 200 });
     };
     expect(
@@ -1449,7 +1458,7 @@ describe("stale reads", () => {
       ),
     ).toMatchObject({
       ok: true,
-      requests: 2,
+      requests: 3,
     });
     release();
     expect(await oldRead).toMatchObject({
@@ -1480,7 +1489,7 @@ describe("stale reads", () => {
     ).toEqual([]);
   });
 
-  it("keeps the profile when only the posts request fails, and counts both requests", async () => {
+  it("keeps the profile when only the posts request fails, and counts every request", async () => {
     const project = await projects.createProject("org-41", { name: "P" });
     const profile = await addAccount("org-41", {
       projectId: project.id,
@@ -1489,6 +1498,8 @@ describe("stale reads", () => {
     });
     const halfway: typeof fetch = async (input) => {
       const { pathname } = new URL(String(input));
+      if (pathname.endsWith("tweet-replies"))
+        return new Response(JSON.stringify(noReplies), { status: 200 });
       return pathname.endsWith("profile")
         ? new Response(JSON.stringify(xProfile), { status: 200 })
         : new Response(JSON.stringify({ message: "Upstream timed out" }), {
@@ -1504,7 +1515,7 @@ describe("stale reads", () => {
       ),
     ).toMatchObject({
       ok: false,
-      requests: 2,
+      requests: 3,
       kind: "account",
     });
     const [stored] = await db
@@ -1666,15 +1677,15 @@ describe("settings", () => {
     expect(await settings.readState("org-11")).toMatchObject({
       accounts: 2,
       unread: 2,
-      requestsPerMonth: 90,
-      dollarsPerMonth: 0.08,
+      requestsPerMonth: 120,
+      dollarsPerMonth: 0.11,
       costs: [
         {
           project: "P",
-          dollarsPerMonth: 0.08,
+          dollarsPerMonth: 0.11,
           accounts: [
             { platform: "instagram", handle: "a", dollarsPerMonth: 0.06 },
-            { platform: "x", handle: "a", dollarsPerMonth: 0.02 },
+            { platform: "x", handle: "a", dollarsPerMonth: 0.05 },
           ],
         },
       ],

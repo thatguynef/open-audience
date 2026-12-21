@@ -19,6 +19,7 @@ import {
   profiles,
   readAttempts,
   handleHistory,
+  replies,
 } from "@/db/schema";
 import { periodDates } from "@/lib/periods";
 import { PLATFORMS, PLATFORM_SPECS } from "@/lib/platforms";
@@ -28,9 +29,11 @@ import {
   scrapeNewestPosts,
   scrapeOlderPosts,
   scrapeProfile,
+  scrapeReplies,
   stopFor,
   type FailureKind,
   type PostStats,
+  type ReplyStats,
   type Source,
 } from "./scrape";
 
@@ -49,6 +52,9 @@ import {
 // reserved from the day's budget before it is sent.
 // A first read whose posts met a rate limit, or a timeout, leaves them to
 // the workflow too: it waits as treg asks, then reads the newest page.
+// An X read also reads the account's replies: its first goes back 90 days,
+// up to REPLIES_HISTORY_USD for the handle, then later reads page back to
+// where the last one began, and go on with the older ones it left.
 
 /** Posts are read back this far: the longest period. */
 const POSTS_WINDOW_DAYS = 90;
@@ -57,6 +63,9 @@ const POSTS_PER_STATEMENT = 200;
 
 /** What reading one handle's older posts may cost in all, in USD. */
 const HISTORY_USD = 0.5;
+
+/** And its older replies, on X. */
+const REPLIES_HISTORY_USD = 0.1;
 
 /** Pages of new posts a read adds to its first, for an account that posts more than a page a day. */
 const CATCH_UP_PAGES = 10;
@@ -335,15 +344,27 @@ const historyOf = ({ orgId, platform, handle }: HandleOf) =>
     eq(handleHistory.handle, handle),
   );
 
-/**
- * Counts a page of history against the handle's HISTORY_USD before it is
- * sent, so no reader, step retry or race takes the handle past it; false
- * once it has.
- */
-async function reserveHistoryPage(handle: HandleOf): Promise<boolean> {
-  const max = Math.floor(
-    HISTORY_USD / PLATFORM_SPECS[handle.platform].usdPerPage,
+/** A handle's history: pages of its posts, or of its replies on X. */
+type HistoryKind = "pages" | "replyPages";
+
+const historyPages = ({ platform }: HandleOf, kind: HistoryKind) => {
+  const spec = PLATFORM_SPECS[platform];
+  return Math.floor(
+    kind === "pages"
+      ? HISTORY_USD / spec.usdPerPage
+      : REPLIES_HISTORY_USD / spec.usdPerReplyPage!,
   );
+};
+
+/**
+ * Counts a page of history against the handle's cap before it is sent, so
+ * no reader, step retry or race takes the handle past it; false once it has.
+ */
+async function reserveHistoryPage(
+  handle: HandleOf,
+  kind: HistoryKind = "pages",
+): Promise<boolean> {
+  const column = handleHistory[kind];
   const [, taken] = await db.batch([
     db
       .insert(handleHistory)
@@ -351,18 +372,20 @@ async function reserveHistoryPage(handle: HandleOf): Promise<boolean> {
       .onConflictDoNothing(),
     db
       .update(handleHistory)
-      .set({ pages: sql`${handleHistory.pages} + 1` })
-      .where(and(historyOf(handle), sql`${handleHistory.pages} < ${max}`))
-      .returning({ pages: handleHistory.pages }),
+      .set({ [kind]: sql`${column} + 1` })
+      .where(
+        and(historyOf(handle), sql`${column} < ${historyPages(handle, kind)}`),
+      )
+      .returning({ pages: column }),
   ]);
   return taken.length > 0;
 }
 
 /** Gives back a page of history that was never sent. */
-const releaseHistoryPage = (handle: HandleOf) =>
+const releaseHistoryPage = (handle: HandleOf, kind: HistoryKind = "pages") =>
   db
     .update(handleHistory)
-    .set({ pages: sql`max(0, ${handleHistory.pages} - 1)` })
+    .set({ [kind]: sql`max(0, ${handleHistory[kind]} - 1)` })
     .where(historyOf(handle));
 
 /**
@@ -526,6 +549,27 @@ async function snapshotProfile(
         )
         .returning({ orgId: orgSettings.orgId })
     ).length > 0;
+  /** Reads an older page of posts; the cursor after it, or null once it reaches `until`. */
+  const olderPosts = async (cursor: string, until: string) => {
+    const page = await scrapeOlderPosts(
+      counted,
+      profile.platform,
+      profile.handle,
+      cursor,
+    );
+    read.push(...withoutPinned(page.posts));
+    return endsBy(page.posts, until, page.next) ? null : page.next;
+  };
+  const readReplies: ReplyStats[] = [];
+  /** And of replies, `cursor` null for the newest; dated by all of the account's own entries, so one that rarely replies to others pages no further. */
+  /** How far back the replies paged so far reach. */
+  let repliesReach: string | null = null;
+  const olderReplies = async (cursor: string | null, until: string) => {
+    const page = await scrapeReplies(counted, profile.handle, cursor);
+    readReplies.push(...page.replies);
+    repliesReach = page.oldest ?? repliesReach;
+    return !page.oldest || page.oldest <= until ? null : page.next;
+  };
   /**
    * Pages from `cursor` until a page ends at or before `until`, at most
    * `limit` of them; the cursor where it stopped short, or null. Pages of
@@ -536,7 +580,9 @@ async function snapshotProfile(
     until: string,
     limit: number,
     history = false,
+    kind: HistoryKind = "pages",
   ) => {
+    const older = kind === "pages" ? olderPosts : olderReplies;
     cutShort = false;
     const visited = new Set<string>();
     for (let pages = 0; cursor && pages < limit; pages++) {
@@ -546,41 +592,78 @@ async function snapshotProfile(
       }
       // The handle's cap is reached: the cursor stays as it is, so a page
       // another reader has in flight still lands.
-      if (history && !(await reserveHistoryPage(profile))) {
+      if (history && !(await reserveHistoryPage(profile, kind))) {
         await release(profile.orgId, day, 1);
         return cursor;
       }
       visited.add(cursor);
-      let page;
+      let next;
       try {
-        page = await scrapeOlderPosts(
-          counted,
-          profile.platform,
-          profile.handle,
-          cursor,
-        );
+        next = await older(cursor, until);
       } catch (error) {
         const failure = unknownFailure(profile, error);
         if (failure.unsent) {
           await release(profile.orgId, day, 1);
-          if (history) await releaseHistoryPage(profile);
+          if (history) await releaseHistoryPage(profile, kind);
         } else paged += 1;
         if (failure.kind === "stop" && !failure.unsent) {
           halt.reason = failure.message;
-          refusal = failure;
+          // Only posts that failed fail the read.
+          if (kind === "pages") refusal = failure;
         }
         cutShort = true;
         return cursor;
       }
       paged += 1;
-      read.push(...withoutPinned(page.posts));
-      // A cursor seen before would page in a circle.
-      if (endsBy(page.posts, until, page.next) || visited.has(page.next!))
-        return null;
-      cursor = page.next;
+      if (!next) return null;
+      // A cursor seen before would page in a circle: a history stops short
+      // of the cutoff there, so it isn't taken as read back to it.
+      if (visited.has(next)) return history ? cursor : null;
+      cursor = next;
     }
     return cursor;
   };
+  let repliesReadAt = profile.repliesReadAt;
+  let repliesCursor = profile.repliesCursor;
+  let repliesFrom = profile.repliesFrom;
+  /**
+   * Reads the newest page of replies, one of the read's own requests, then
+   * pages back as pageBack does; whether the newest page came, and the
+   * cursor where it stopped short.
+   */
+  const newestReplies = async (
+    until: string,
+    limit: number,
+    history: boolean,
+  ) => {
+    cutShort = false;
+    // A read whose account changed meanwhile stores nothing: it buys nothing more.
+    if (!(await stillClaimed())) return { came: false, left: null };
+    let next;
+    try {
+      next = await olderReplies(null, until);
+    } catch (error) {
+      const failure = unknownFailure(profile, error);
+      if (failure.kind === "stop" && !failure.unsent)
+        halt.reason = failure.message;
+      cutShort = true;
+      return { came: false, left: null };
+    }
+    const left =
+      next && (await pageBack(next, until, limit - 1, history, "replyPages"));
+    return { came: true, left };
+  };
+  const readsReplies = !!PLATFORM_SPECS[profile.platform].usdPerReplyPage;
+  // An X account's first replies go back to the cutoff before its older
+  // posts, which the history workflow goes on with.
+  if (readsReplies && !profile.repliesReadAt) {
+    const { came, left } = await newestReplies(cutoff, Infinity, true);
+    if (came) {
+      repliesReadAt = now.toISOString();
+      repliesFrom = left ? (repliesReach ?? repliesReadAt) : cutoff;
+      repliesCursor = left;
+    }
+  }
   if (!postsError) {
     const newest = (
       await db
@@ -616,6 +699,29 @@ async function snapshotProfile(
         historyCursor = await pageBack(historyCursor, cutoff, Infinity, true);
     }
   }
+  // No older posts left to read: they're known back to the cutoff.
+  const postsFrom =
+    !postsError && !backfilling && !historyCursor ? cutoff : null;
+  // Later reads read new posts first, then replies back to where the last
+  // read began; one cut short gets there next time.
+  if (readsReplies && profile.repliesReadAt) {
+    const until =
+      profile.repliesReadAt > cutoff ? profile.repliesReadAt : cutoff;
+    const { came, left } = await newestReplies(until, CATCH_UP_PAGES, false);
+    if (came && !(left && cutShort)) repliesReadAt = now.toISOString();
+    if (repliesCursor) {
+      repliesReach = null;
+      repliesCursor = await pageBack(
+        repliesCursor,
+        cutoff,
+        Infinity,
+        true,
+        "replyPages",
+      );
+      if (!repliesCursor) repliesFrom = cutoff;
+      else if (repliesReach) repliesFrom = repliesReach;
+    }
+  }
   const seen = new Set<string>();
   const kept = newestFirst(read).filter(
     (post) => !seen.has(post.postId) && !!seen.add(post.postId),
@@ -645,7 +751,11 @@ async function snapshotProfile(
           : {}),
         // Unless the history workflow moved it on meanwhile.
         historyCursor: sql`CASE WHEN ${profiles.historyCursor} IS ${profile.historyCursor} THEN ${historyCursor} ELSE ${profiles.historyCursor} END`,
+        postsFrom: sql`COALESCE(${profiles.postsFrom}, CASE WHEN ${profiles.historyCursor} IS ${profile.historyCursor} THEN ${postsFrom} END)`,
         catchUpUntil,
+        repliesReadAt,
+        repliesCursor,
+        repliesFrom,
         lastError: handOff
           ? null
           : (postsMessage ?? (refusal && postsFailed(refusal.message))),
@@ -678,6 +788,7 @@ async function snapshotProfile(
         },
       }),
     ...storePosts(profile.id, day, kept, claimed),
+    ...storeReplies(profile.id, readReplies, claimed),
     release(profile.orgId, day, reserved - (requests - paged)),
   ]);
   if (!updated.length && postsError?.kind !== "stop")
@@ -1038,6 +1149,7 @@ export async function readHistory(
   let failed = null as ScrapeError | null;
   let capped = false;
   let readNewest = false;
+  let circled = false;
   const visited = new Set<string>();
   // A step that reaches midnight UTC stops: the new day has its own budget.
   while ((cursor || newest) && Date.now() < until && utcDate(clock()) === day) {
@@ -1084,23 +1196,26 @@ export async function readHistory(
     readNewest ||= newest;
     newest = false;
     read.push(...withoutPinned(page.posts));
-    // A cursor seen before would page in a circle.
-    cursor =
-      endsBy(page.posts, cutoff, page.next) || visited.has(page.next!)
-        ? null
-        : page.next;
+    if (endsBy(page.posts, cutoff, page.next)) cursor = null;
+    // A cursor seen before would page in a circle: the history stops short
+    // of the cutoff there.
+    else if (visited.has(page.next!)) {
+      circled = true;
+      break;
+    } else cursor = page.next;
   }
   const seen = new Set<string>();
   const kept = newestFirst(read).filter(
     (post) => !seen.has(post.postId) && !!seen.add(post.postId),
   );
-  const ended = (!cursor && !newest) || !!stopped || capped;
+  const ended = (!cursor && !newest) || !!stopped || capped || circled;
   // The posts while the account still has the cursor they were read from,
   // then the cursor moves on.
   const move = db
     .update(profiles)
     .set({
       historyCursor: cursor,
+      postsFrom: sql`COALESCE(${profiles.postsFrom}, ${cursor || newest ? null : cutoff})`,
       backfillAt: ended ? null : now.toISOString(),
     })
     .where(same)
@@ -1138,7 +1253,7 @@ export async function readHistory(
       reason: failed.message,
       waitSeconds: failed.retryAfter ?? 30,
     };
-  return cursor && !capped
+  return cursor && !capped && !circled
     ? { state: "more", pages }
     : { state: "done", pages };
 }
@@ -1227,12 +1342,7 @@ function storePosts(
 ) {
   const field = (key: keyof PostStats) =>
     sql.raw(`json_extract(value, '$.${key}')`);
-  const chunks = Array.from(
-    { length: Math.ceil(kept.length / POSTS_PER_STATEMENT) },
-    (_, i) =>
-      kept.slice(i * POSTS_PER_STATEMENT, (i + 1) * POSTS_PER_STATEMENT),
-  );
-  return chunks.flatMap((chunk) => [
+  return statementChunks(kept).flatMap((chunk) => [
     db
       .insert(posts)
       .select((qb) =>
@@ -1285,6 +1395,36 @@ function storePosts(
       }),
   ]);
 }
+
+/** Inserts the replies read that aren't stored yet, while the claim holds. */
+function storeReplies(profileId: string, read: ReplyStats[], claimed: SQL) {
+  const field = (key: keyof ReplyStats) =>
+    sql.raw(`json_extract(value, '$.${key}')`);
+  return statementChunks(read).map((chunk) =>
+    db
+      .insert(replies)
+      .select((qb) =>
+        qb
+          .select(
+            selected({
+              profileId,
+              replyId: field("replyId"),
+              conversationId: field("conversationId"),
+              publishedAt: field("publishedAt"),
+            }),
+          )
+          .from(sql`json_each(${JSON.stringify(chunk)})`)
+          .where(claimed),
+      )
+      .onConflictDoNothing(),
+  );
+}
+
+/** Rows in slices of POSTS_PER_STATEMENT, one INSERT each. */
+const statementChunks = <T>(rows: T[]) =>
+  Array.from({ length: Math.ceil(rows.length / POSTS_PER_STATEMENT) }, (_, i) =>
+    rows.slice(i * POSTS_PER_STATEMENT, (i + 1) * POSTS_PER_STATEMENT),
+  );
 
 /** The selected columns of an INSERT … SELECT, each named after the column it fills. */
 function selected<T extends Record<string, unknown>>(row: T) {

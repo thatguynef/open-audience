@@ -32,10 +32,12 @@ vi.mock("@/server/gateway", () => ({
       source.calls.push(pathname);
       if (source.status !== 200)
         return new Response("{}", { status: source.status });
-      return new Response(
-        JSON.stringify(pathname.endsWith("profile") ? xProfile : xTweets),
-        { status: 200 },
-      );
+      const body = pathname.endsWith("profile")
+        ? xProfile
+        : pathname.endsWith("tweet-replies")
+          ? { data: { timeline: [], next_cursor: null } }
+          : xTweets;
+      return new Response(JSON.stringify(body), { status: 200 });
     },
   }),
 }));
@@ -113,6 +115,7 @@ describe("tools", () => {
     expect(source.calls).toEqual([
       "/call/getxapi.x.user.profile",
       "/call/getxapi.x.user.posts",
+      "/call/tikhub.x.twitter-web-fetch-user-tweet-replies",
     ]);
     const profileId = (added.profile as { id: string }).id;
 
@@ -136,7 +139,7 @@ describe("tools", () => {
       ok: true,
       skipped: expect.stringMatching(/Already read or tried today/),
     });
-    expect(source.calls).toHaveLength(2);
+    expect(source.calls).toHaveLength(3);
 
     const rival = answer(
       await callTool(
@@ -216,7 +219,7 @@ describe("tools", () => {
       await callTool(tools, "refresh_profile", { profileId: profile!.id }, org),
     );
     expect(first).toMatchObject({ ok: true, posts: 1 });
-    expect(source.calls).toHaveLength(2);
+    expect(source.calls).toHaveLength(3);
     expect(
       answer(
         await callTool(
@@ -230,7 +233,7 @@ describe("tools", () => {
       ok: true,
       skipped: expect.stringMatching(/Already read/),
     });
-    expect(source.calls).toHaveLength(2);
+    expect(source.calls).toHaveLength(3);
   });
 
   it("keeps an account the platform says doesn't exist, paused, and says so", async () => {

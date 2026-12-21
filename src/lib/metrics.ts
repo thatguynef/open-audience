@@ -26,6 +26,8 @@ export interface AccountRows {
   platform: Platform;
   readings: Reading[];
   posts: PostRow[];
+  /** How far back its posts are known, when reading older ones reached the oldest period. */
+  postsFrom?: string | null;
 }
 
 /** An account whose posts carry their calendar date in the organization's time zone. */
@@ -117,7 +119,8 @@ function followerReadings(readings: Reading[], from: string, to: string) {
  *
  * A post list covers the days from its oldest post to the read, so a day is
  * known from the oldest stored post or the first read of posts, whichever is
- * earlier, through the last read of posts or the newest stored post,
+ * earlier, or from how far back older posts were read once they all were,
+ * through the last read of posts or the newest stored post,
  * whichever is later. Days outside that are unknown, not 0.
  */
 export function dailyPosts(
@@ -134,7 +137,10 @@ export function dailyPosts(
     if (day) perDate.set(day, (perDate.get(day) ?? 0) + 1);
   }
   const postDays = [...perDate.keys()].sort();
-  const from = [postDays[0] ?? read[0]!, read[0]!].sort()[0]!;
+  const known = account.postsFrom
+    ? [localDate(account.postsFrom, account.timeZone)]
+    : [];
+  const from = [postDays[0] ?? read[0]!, read[0]!, ...known].sort()[0]!;
   // A post stored by a read is on a day that read saw, even when its local date is past the read's UTC one.
   const to = [postDays.at(-1) ?? read.at(-1)!, read.at(-1)!].sort()[1]!;
   return dates.map((date) =>

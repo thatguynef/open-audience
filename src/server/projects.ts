@@ -16,6 +16,7 @@ import {
   competitors,
   orgSettings,
   posts,
+  replies,
   profileSnapshots,
   profiles,
   projects,
@@ -507,8 +508,12 @@ function rehandleProfile(profile: Profile, handle: string) {
       lastError: null,
       paused: false,
       historyCursor: null,
+      postsFrom: null,
       catchUpUntil: null,
       backfillAt: null,
+      repliesReadAt: null,
+      repliesCursor: null,
+      repliesFrom: null,
     })
     .where(
       and(
@@ -545,6 +550,7 @@ function forgetToday(profile: Profile, handle: string, now: Date) {
         ),
       ),
     db.delete(posts).where(inArray(posts.profileId, rehandled)),
+    db.delete(replies).where(inArray(replies.profileId, rehandled)),
   ];
 }
 

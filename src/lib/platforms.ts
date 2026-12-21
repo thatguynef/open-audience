@@ -29,6 +29,8 @@ interface PlatformSpec {
   metrics: Metric[];
   /** One more page of its posts, for older or more posts, in USD. */
   usdPerPage: number;
+  /** One more page of its replies, in USD; only X has its replies read. */
+  usdPerReplyPage?: number;
 }
 
 export const PLATFORM_SPECS: Record<Platform, PlatformSpec> = {
@@ -37,10 +39,12 @@ export const PLATFORM_SPECS: Record<Platform, PlatformSpec> = {
     hosts: ["x.com", "twitter.com"],
     url: (handle) => `https://x.com/${handle}`,
     placeholder: "@handle",
-    requestsPerRead: 2,
-    usdPerRead: 0.00066,
+    // The profile, the newest posts and the newest replies.
+    requestsPerRead: 3,
+    usdPerRead: 0.00166,
     metrics: ["views", "likes", "comments", "shares"],
     usdPerPage: 0.00033,
+    usdPerReplyPage: 0.001,
   },
   instagram: {
     label: "Instagram",

@@ -268,8 +268,21 @@ function aDay(rate: number | null, what?: string): string | null {
   return what ? `${size} ${what} a day` : `${size} a day`;
 }
 
-/** Followers, posts, engagement rate and views of these accounts over the period, each against the period before. */
-export function PeriodStrip({ accounts }: { accounts: AccountView[] }) {
+/** Replies to other people's posts in the period and the one before; null where they weren't read back that far. */
+interface ReplyCounts {
+  current: number | null;
+  previous: number | null;
+  perDay: number | null;
+}
+
+/** Followers, posts, engagement rate and views of these accounts over the period, each against the period before; an X account's replies too. */
+export function PeriodStrip({
+  accounts,
+  replies,
+}: {
+  accounts: AccountView[];
+  replies?: ReplyCounts | null;
+}) {
   const totals = brandTotals(accounts);
   const { current, previous } = totals;
   const { coveredDays } = current;
@@ -304,6 +317,18 @@ export function PeriodStrip({ accounts }: { accounts: AccountView[] }) {
           ),
         )}
       />
+      {replies ? (
+        <StatCell
+          label="Replies"
+          value={formatCount(replies.current)}
+          delta={
+            <DeltaMark
+              value={percentDelta(replies.current, replies.previous)}
+            />
+          }
+          note={aDay(replies.perDay)}
+        />
+      ) : null}
       <StatCell
         label="Engagement rate"
         value={formatRate(totals.er)}
@@ -345,7 +370,7 @@ export function PeriodStrip({ accounts }: { accounts: AccountView[] }) {
 
 export function StatStrip({ children }: { children: ReactNode }) {
   return (
-    <div className="grid grid-cols-2 rounded-xl border border-border bg-card max-lg:[&>*:nth-child(n+3)]:border-t lg:flex lg:divide-x [&>*]:border-border lg:[&>*]:border-t-0 lg:divide-border">
+    <div className="grid grid-cols-2 rounded-xl border border-border bg-card max-lg:[&>*:nth-child(n+3)]:border-t max-lg:[&>*:last-child:nth-child(odd)]:col-span-2 lg:flex lg:divide-x [&>*]:border-border lg:[&>*]:border-t-0 lg:divide-border">
       {children}
     </div>
   );

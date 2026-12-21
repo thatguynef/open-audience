@@ -86,10 +86,18 @@ export const profiles = sqliteTable(
     lastAttemptAt: text("last_attempt_at"),
     /** Where reading older posts goes on, until it reaches the oldest period or its cost cap. */
     historyCursor: text("history_cursor"),
+    /** How far back its posts are known, once reading older ones reached the oldest period. */
+    postsFrom: text("posts_from"),
     /** The newest stored post when a catch-up on new posts stopped short: the next read pages back to it. */
     catchUpUntil: text("catch_up_until"),
     /** While older posts are read in the background: the time of the last step. Daily reads leave them to it. */
     backfillAt: text("backfill_at"),
+    /** X only: when its replies were last read up to; null until the first read of them, which pages back 90 days. */
+    repliesReadAt: text("replies_read_at"),
+    /** X only: where reading older replies goes on. */
+    repliesCursor: text("replies_cursor"),
+    /** X only: how far back its replies are known, back to 90 days before their first read. */
+    repliesFrom: text("replies_from"),
     /** Never read: the platform said it doesn't exist or is private. A new handle clears it. */
     paused: integer("paused", { mode: "boolean" }).notNull().default(false),
     createdAt: text("created_at")
@@ -144,6 +152,8 @@ export const handleHistory = sqliteTable(
     platform: text("platform", { enum: PLATFORMS }).notNull(),
     handle: text("handle").notNull(),
     pages: integer("pages").notNull().default(0),
+    /** Pages of older X replies: their own cap. */
+    replyPages: integer("reply_pages").notNull().default(0),
   },
   (table) => [
     primaryKey({ columns: [table.orgId, table.platform, table.handle] }),
@@ -205,5 +215,26 @@ export const postSnapshots = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.profileId, table.postId, table.date] }),
     index("post_snapshots_date").on(table.date),
+  ],
+);
+
+/**
+ * An X account's reply to someone else's post. Those in a thread under the
+ * account's own post don't count.
+ */
+export const replies = sqliteTable(
+  "replies",
+  {
+    profileId: text("profile_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    replyId: text("reply_id").notNull(),
+    /** The post the thread started from. */
+    conversationId: text("conversation_id"),
+    publishedAt: text("published_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.profileId, table.replyId] }),
+    index("replies_published").on(table.profileId, table.publishedAt),
   ],
 );

@@ -47,6 +47,22 @@ function xAnswer(path: string, handle: string): Response {
   });
 }
 
+/** One reply a day to someone else's post. */
+function xReplies(handle: string): Response {
+  return json({
+    data: {
+      timeline: Array.from({ length: POSTS }, (_, day) => ({
+        tweet_id: `${handle}-reply-${day}`,
+        created_at: daysAgo(day).toISOString(),
+        in_reply_to_status_id_str: `other-${day}`,
+        conversation_id: `other-${day}`,
+        author: { screen_name: handle },
+      })),
+      next_cursor: null,
+    },
+  });
+}
+
 function instagramAnswer(handle: string): Response {
   return json({
     data: {
@@ -76,10 +92,15 @@ function instagramAnswer(handle: string): Response {
 export const fakeTreg: typeof fetch = async (input) => {
   const url = new URL(input instanceof Request ? input.url : String(input));
   const handle =
-    url.searchParams.get("userName") ?? url.searchParams.get("handle") ?? "";
+    url.searchParams.get("userName") ??
+    url.searchParams.get("screen_name") ??
+    url.searchParams.get("handle") ??
+    "";
   if (handle.startsWith("missing")) return json({ message: "Not found" }, 404);
   if (url.pathname.startsWith("/call/getxapi.x.user."))
     return xAnswer(url.pathname, handle);
+  if (url.pathname === "/call/tikhub.x.twitter-web-fetch-user-tweet-replies")
+    return xReplies(handle);
   if (url.pathname === "/call/scrapecreators/v1/instagram/profile")
     return instagramAnswer(handle);
   return json(
