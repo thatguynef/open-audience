@@ -34,6 +34,10 @@ test("adds, edits and removes a competitor", async ({ page }) => {
   await expect(
     page.getByText(count(fakeFollowers(theirs))).first(),
   ).toBeVisible({ timeout: 45_000 });
+  // Both brands are on X: their replies get a column.
+  await expect(
+    page.getByRole("columnheader", { name: "Sort by Replies" }),
+  ).toBeVisible();
 
   await row.last().click();
   await page.getByRole("menuitem", { name: "Edit" }).click();

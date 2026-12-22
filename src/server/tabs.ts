@@ -289,8 +289,33 @@ export async function competitionTab(
     now,
   );
   const byId = new Map(rows.map((row) => [row.id, row]));
+  const replyCounts = new Map(
+    await Promise.all(
+      rows
+        .filter((row) => row.platform === "x")
+        .map(
+          async (row) =>
+            [
+              row.id,
+              await countReplies(
+                row,
+                and(eq(profiles.orgId, orgId), eq(profiles.id, row.id)),
+                input.days,
+                settings,
+                now,
+              ),
+            ] as const,
+        ),
+    ),
+  );
   const of = (competitorId: string | null) =>
-    views.filter((view) => byId.get(view.id)!.competitorId === competitorId);
+    views
+      .filter((view) => byId.get(view.id)!.competitorId === competitorId)
+      .map((view) =>
+        replyCounts.has(view.id)
+          ? { ...view, replies: replyCounts.get(view.id) }
+          : view,
+      );
   const brand = (
     id: string,
     name: string,

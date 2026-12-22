@@ -120,12 +120,15 @@ function CompetitionPage() {
   const brandAccounts = data.brands.flatMap((brand) => brand.accounts);
   const reading = useReading(brandAccounts);
   const all = useMemo(() => competitionView(data.brands, "all"), [data.brands]);
+  // One platform: its table of brands, not a matrix with one column.
   const filter: PlatformFilter =
-    search.platform &&
-    search.platform !== "all" &&
-    all.platforms.includes(search.platform)
-      ? search.platform
-      : "all";
+    all.platforms.length === 1
+      ? all.platforms[0]!
+      : search.platform &&
+          search.platform !== "all" &&
+          all.platforms.includes(search.platform)
+        ? search.platform
+        : "all";
   const view = useMemo(
     () => (filter === "all" ? all : competitionView(data.brands, filter)),
     [all, data.brands, filter],
@@ -658,12 +661,14 @@ type BrandColumn =
   | "followers"
   | "newFollowers"
   | "posts"
+  | "replies"
   | "er"
   | "viewsPerPost";
 
 const brandValue = (brand: ShownBrand, column: BrandColumn): number | null => {
   if (!brand.accounts.length) return null;
   if (column === "er") return brand.er;
+  if (column === "replies") return brand.replies?.current ?? null;
   return brand.current[column];
 };
 
@@ -671,6 +676,7 @@ const BRAND_COLUMNS: { key: BrandColumn; label: string }[] = [
   { key: "followers", label: "Followers" },
   { key: "newFollowers", label: "New followers" },
   { key: "posts", label: "Posts" },
+  { key: "replies", label: "Replies" },
   { key: "er", label: "Eng. rate" },
   { key: "viewsPerPost", label: "Views / post" },
 ];
@@ -690,18 +696,26 @@ function Brands({
   const { setRemoving, confirm } = useCompetitorActions(projectId);
   const { rows, sort, toggle, ariaSort } = useSorted(view.brands, brandValue);
   const label = filter === "all" ? "" : PLATFORM_SPECS[filter].label;
+  // Only X accounts have replies read.
+  const showsReplies = view.present.some((brand) => brand.replies);
+  const columns = BRAND_COLUMNS.filter(
+    (column) => column.key !== "replies" || showsReplies,
+  );
   return (
     <Card title="Brands" flush>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1040px] table-fixed text-sm">
+        <table
+          className="w-full table-fixed text-sm"
+          style={{ minWidth: 200 + columns.length * 120 + 56 }}
+        >
           <thead>
             <tr className={tableHead}>
               <th className="pl-5 text-left font-normal">Brand</th>
-              {BRAND_COLUMNS.map((column) => (
+              {columns.map((column) => (
                 <th
                   key={column.key}
                   aria-sort={ariaSort(column.key)}
-                  className="w-40 text-right font-normal"
+                  className="w-30 text-right font-normal"
                 >
                   <SortButton
                     column={column.key}
@@ -728,7 +742,10 @@ function Brands({
                     <td className="pl-5 [&_[aria-hidden]]:opacity-60">
                       <BrandName brand={brand} />
                     </td>
-                    <td colSpan={5} className="text-right text-[13px]">
+                    <td
+                      colSpan={columns.length}
+                      className="text-right text-[13px]"
+                    >
                       Not on {label}
                     </td>
                     <td className="pr-5">
@@ -771,6 +788,15 @@ function Brands({
                       ifCovered(previous, previous.posts),
                     )}
                   />
+                  {showsReplies && (
+                    <DeltaCell
+                      value={formatCount(brand.replies?.current ?? null)}
+                      delta={percentDelta(
+                        brand.replies?.current ?? null,
+                        brand.replies?.previous ?? null,
+                      )}
+                    />
+                  )}
                   <DeltaCell
                     value={formatRate(brand.er)}
                     delta={pointDelta(

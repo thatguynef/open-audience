@@ -82,6 +82,32 @@ describe("competitionView", () => {
     expect(view.brands.map((b) => b.color)).toEqual(colors);
   });
 
+  it("shows a brand's replies only from X, and only when each X account's are known", () => {
+    const x = (replies: {
+      current: number | null;
+      previous: number | null;
+    }) => ({
+      ...account("x", 10, 20),
+      replies,
+    });
+    const view = competitionView(
+      [
+        brand("own", true, [
+          x({ current: 5, previous: 2 }),
+          account("tiktok", 1, 2),
+        ]),
+        brand("unread", false, [x({ current: null, previous: null })]),
+        brand("tiktok", false, [account("tiktok", 5, 25)]),
+      ],
+      "all",
+    );
+    expect(view.brands.map((b) => b.replies)).toEqual([
+      { current: 5, previous: 2 },
+      { current: null, previous: null },
+      null,
+    ]);
+  });
+
   it("sums growth lines that start on different days", () => {
     expect(
       sumGrowth([

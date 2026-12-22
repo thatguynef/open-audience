@@ -160,6 +160,21 @@ describe("X replies", () => {
       previous: 14,
       perDay: 13 / 7,
     });
+    // The same counts on the Competition tab, by account.
+    const [profile2] = await db
+      .select()
+      .from(schema.profiles)
+      .where(eq(schema.profiles.id, id));
+    const competition = await tabs.competitionTab(
+      orgId,
+      { projectId: profile2!.projectId, days: 7 },
+      clock.latest,
+    );
+    expect(competition.brands[0]!.accounts[0]!.replies).toEqual({
+      current: 13,
+      previous: 14,
+      perDay: 13 / 7,
+    });
 
     cursors.length = 0;
     clock.latest = new Date("2026-12-16T06:00:00Z");

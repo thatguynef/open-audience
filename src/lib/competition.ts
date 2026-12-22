@@ -25,6 +25,8 @@ export interface AccountView {
   growth: GrowthLine | null;
   /** Posts on each day of the period; null where it can't be known. */
   daily: (number | null)[];
+  /** An X account's replies to other people's posts; a period not read back to has none. */
+  replies?: { current: number | null; previous: number | null } | null;
 }
 
 export interface BrandView {
@@ -79,7 +81,20 @@ export function brandTotals(accounts: AccountView[]) {
     previous,
     er: current.engagementRate,
     erPrevious: previous.engagementRate,
+    replies: brandReplies(accounts),
   };
+}
+
+/** Replies of the brand's X accounts, known only when each one's are. */
+function brandReplies(accounts: AccountView[]) {
+  const x = accounts.filter((account) => account.platform === "x");
+  if (!x.length) return null;
+  const sum = (pick: "current" | "previous") =>
+    x.reduce<number | null>((total, account) => {
+      const value = account.replies?.[pick] ?? null;
+      return total === null || value === null ? null : total + value;
+    }, 0);
+  return { current: sum("current"), previous: sum("previous") };
 }
 
 export function competitionView(brands: BrandView[], filter: PlatformFilter) {
