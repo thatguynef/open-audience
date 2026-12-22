@@ -1,0 +1,148 @@
+{
+  "name": "Metricool",
+  "checked": "2026-12-22",
+  "title": "Metricool alternative: open source OpenAudience",
+  "description": "Metricool and OpenAudience compared on price, competitor networks, history, and setup. Metricool schedules posts. OpenAudience tracks TikTok competitors.",
+  "heading": "A Metricool alternative for tracking competitors",
+  "summary": "Metricool plans your posts and tracks some of your competitors. OpenAudience only tracks, and it covers TikTok and LinkedIn too.",
+  "pickThem": [
+    "want to schedule posts and answer comments",
+    "need reach or audience age for your own accounts",
+    "need a $0 plan",
+    "don’t want to install anything"
+  ],
+  "pickUs": [
+    "follow competitors on TikTok or LinkedIn",
+    "don’t want to connect your own accounts",
+    "want your data in your own Cloudflare account",
+    "want open source code you can read and change"
+  ],
+  "rows": [
+    {
+      "label": "Open source",
+      "us": "Yes, MIT license",
+      "them": "No"
+    },
+    {
+      "label": "Competitor limit",
+      "us": "100 accounts per organization, yours included",
+      "them": "Free: 5 per network. Paid: 100 per network, YouTube 10"
+    },
+    {
+      "label": "Connecting your accounts",
+      "us": "Not needed. Add a handle",
+      "them": "Needed for your own analytics"
+    },
+    {
+      "label": "Competitor history at start",
+      "us": "Posts: 90 days. Followers: from the day added",
+      "them": "Posts: since last month began. Followers: from the day added"
+    },
+    {
+      "label": "Scheduling and inbox",
+      "us": "No",
+      "them": "Yes. Free plan schedules 20 posts a month"
+    },
+    {
+      "label": "Reports and export",
+      "us": "CSV and JSON. No PDF reports",
+      "them": "PDF and PPT from Starter. Competitor CSV"
+    },
+    {
+      "label": "AI access",
+      "us": "MCP tools",
+      "them": "MCP on all plans. API from Advanced"
+    },
+    {
+      "label": "Setup",
+      "us": "Install on Cloudflare; domain and treg token needed",
+      "them": "Sign up on the web. Has a mobile app"
+    }
+  ],
+  "questions": [
+    {
+      "question": "Is there a free alternative to Metricool?",
+      "answer": "The OpenAudience code is free, but reading 20 accounts costs about $1.50 a month, on top of the $5 Cloudflare Workers Paid plan. If you need $0, use Metricool’s Free plan."
+    },
+    {
+      "question": "Can I see a competitor’s reach?",
+      "answer": "No. Only the account’s owner sees it, so neither tool can show it."
+    },
+    {
+      "question": "Can I use both?",
+      "answer": "Yes. Publish from Metricool and compare brands in OpenAudience."
+    },
+    {
+      "question": "What do I need to install OpenAudience?",
+      "answer": "A domain, the Cloudflare Workers Paid plan and a few dollars on treg, the service that reads the public numbers. It’s new, first released on December 18, 2026."
+    }
+  ],
+  "sources": [
+    {
+      "label": "Metricool pricing",
+      "url": "https://metricool.com/pricing/"
+    },
+    {
+      "label": "How to add competitors",
+      "url": "https://help.metricool.com/how-to-add-competitors-in-metricool-sgjjg"
+    },
+    {
+      "label": "Competitor analysis",
+      "url": "https://help.metricool.com/competitor-analysis-ouhue"
+    },
+    {
+      "label": "Free and paid plans",
+      "url": "https://help.metricool.com/main-differences-between-free-and-paid-plans-bl0v9"
+    },
+    {
+      "label": "Historical data available",
+      "url": "https://help.metricool.com/historical-data-available-5zavf"
+    },
+    {
+      "label": "Demographics",
+      "url": "https://help.metricool.com/demographics-c5k5t"
+    },
+    {
+      "label": "Inbox",
+      "url": "https://help.metricool.com/inbox-manager-how-to-manage-messages-and-comments-from-metricool-s9zze"
+    },
+    {
+      "label": "Reports",
+      "url": "https://help.metricool.com/how-to-generate-reports-szc5k"
+    },
+    {
+      "label": "Add-ons",
+      "url": "https://help.metricool.com/metricool-add-ons-whats-available-and-how-theyre-billed-jscss"
+    },
+    {
+      "label": "X add-on",
+      "url": "https://help.metricool.com/your-guide-to-the-x-twitter-add-on-wt5wy"
+    },
+    {
+      "label": "MCP limits and plans",
+      "url": "https://help.metricool.com/mcp-limits-and-plan-requirements-h72jg"
+    }
+  ],
+  "prices": [
+    {
+      "label": "OpenAudience",
+      "note": "Reading the public numbers",
+      "usd": 1.5
+    },
+    {
+      "label": "Metricool Starter",
+      "note": "Without X, billed yearly",
+      "usd": 20
+    },
+    {
+      "label": "Metricool Starter with X",
+      "note": "One X account connected, billed yearly",
+      "usd": 30
+    }
+  ],
+  "networks": {
+    "them": ["x", "instagram", "youtube", "facebook"],
+    "note": "Metricool also tracks competitors on Threads, Bluesky and Twitch. YouTube needs a paid plan, and X a paid add-on."
+  },
+  "pricesNote": "Metricool also has a $0 plan, with 5 competitors per network and no X or YouTube."
+}

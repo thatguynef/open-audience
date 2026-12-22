@@ -1,0 +1,149 @@
+{
+  "name": "Sprout Social",
+  "checked": "2026-12-22",
+  "title": "Sprout Social alternative for competitor tracking",
+  "description": "Sprout Social vs OpenAudience: prices, competitor networks, history, and what only Sprout does, such as publishing and a social inbox.",
+  "heading": "A Sprout Social alternative for competitor tracking",
+  "summary": "Sprout Social is for publishing posts and answering messages. OpenAudience tracks your numbers and your competitors, with no price per seat.",
+  "pickThem": [
+    "schedule posts and answer messages as a team",
+    "want posts approved before they go out",
+    "need reach and audience data for your own accounts",
+    "want social listening, PDF reports or phone support"
+  ],
+  "pickUs": [
+    "follow competitors on TikTok, YouTube or LinkedIn",
+    "want the team to see the numbers without paying per seat",
+    "want your data in your own Cloudflare account",
+    "want open source code you can read and change"
+  ],
+  "rows": [
+    {
+      "label": "Open source",
+      "us": "Yes, MIT license",
+      "them": "No"
+    },
+    {
+      "label": "Free option",
+      "us": "Free software; hosting and reads cost money",
+      "them": "30-day trial, no credit card"
+    },
+    {
+      "label": "Competitor follower history",
+      "us": "Starts the day you add the account",
+      "them": "Starts the day you add the profile"
+    },
+    {
+      "label": "Profile limit",
+      "us": "100 accounts per organization, changeable in code",
+      "them": "5 on Essentials and Standard; unlimited above"
+    },
+    {
+      "label": "Connecting accounts",
+      "us": "Add a public handle, no login",
+      "them": "Connect your own profiles; search for competitors"
+    },
+    {
+      "label": "Scheduling and inbox",
+      "us": "No",
+      "them": "Scheduling on all plans; inbox from Standard"
+    },
+    {
+      "label": "Export",
+      "us": "CSV and JSON",
+      "them": "CSV and PDF"
+    },
+    {
+      "label": "AI access",
+      "us": "MCP tools, competitor numbers included",
+      "them": "Trellis agent; ChatGPT link for your TikTok only"
+    },
+    {
+      "label": "Setup and support",
+      "us": "You install and run it yourself",
+      "them": "Hosted; 24/5 phone and chat"
+    }
+  ],
+  "questions": [
+    {
+      "question": "Is there a free Sprout Social alternative?",
+      "answer": "The OpenAudience code is free, but reading 20 accounts costs about $1.50 a month, on top of the $5 Cloudflare Workers Paid plan. It replaces the public analytics and competitor reports only."
+    },
+    {
+      "question": "Can OpenAudience schedule posts?",
+      "answer": "No. Sprout Social does that on every plan."
+    },
+    {
+      "question": "Can I see how a competitor did last year?",
+      "answer": "OpenAudience reads the last 90 days of posts when you add an account. Sprout Social can go back up to two years for views on Instagram competitors’ Reels."
+    },
+    {
+      "question": "What do I need to install OpenAudience?",
+      "answer": "A domain, the Cloudflare Workers Paid plan and a few dollars on treg, the service that reads the public numbers. It’s new, first released on December 18, 2026."
+    }
+  ],
+  "sources": [
+    {
+      "label": "Sprout Social pricing",
+      "url": "https://sproutsocial.com/pricing/"
+    },
+    {
+      "label": "Sprout Social on monthly and yearly prices",
+      "url": "https://sproutsocial.com/insights/social-media-management-cost/"
+    },
+    {
+      "label": "Competitor Performance Report",
+      "url": "https://support.sproutsocial.com/hc/en-us/articles/6476004176653-What-s-included-in-the-Competitor-Performance-Report"
+    },
+    {
+      "label": "Instagram Competitors Report",
+      "url": "https://support.sproutsocial.com/hc/en-us/articles/115001550903-What-s-included-in-the-Instagram-Competitors-Report"
+    },
+    {
+      "label": "X Competitors Report",
+      "url": "https://support.sproutsocial.com/hc/en-us/articles/202604313-What-s-included-in-the-X-formerly-Twitter-Competitors-Report"
+    },
+    {
+      "label": "Instagram competitor post views",
+      "url": "https://support.sproutsocial.com/hc/en-us/articles/51250020290829-Tracking-Instagram-Competitor-Post-Views"
+    },
+    {
+      "label": "Sprout Social analytics",
+      "url": "https://sproutsocial.com/features/social-media-analytics/"
+    },
+    {
+      "label": "Data available in reports",
+      "url": "https://support.sproutsocial.com/hc/en-us/articles/360027867052-What-data-is-available-in-Reports"
+    },
+    {
+      "label": "Sprout Public API",
+      "url": "https://support.sproutsocial.com/hc/en-us/articles/360045006152-Sprout-Public-API"
+    },
+    {
+      "label": "ChatGPT integration",
+      "url": "https://support.sproutsocial.com/hc/en-us/articles/41236305631373-ChatGPT-Integration-FAQs"
+    }
+  ],
+  "prices": [
+    {
+      "label": "OpenAudience",
+      "note": "Any number of people",
+      "usd": 1.5
+    },
+    {
+      "label": "Sprout Social, one person",
+      "note": "Professional plan, billed yearly",
+      "usd": 299
+    },
+    {
+      "label": "Sprout Social, three people",
+      "note": "Professional plan, billed yearly",
+      "usd": 897
+    }
+  ],
+  "networks": {
+    "them": ["x", "instagram", "facebook"],
+    "note": "For your own accounts, Sprout Social also reports on TikTok, YouTube, LinkedIn, Threads, Pinterest and Bluesky."
+  },
+  "pricesNote": "Professional is the first Sprout Social plan with competitor reports."
+}

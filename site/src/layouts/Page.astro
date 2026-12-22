@@ -6,6 +6,7 @@ import "@fontsource-variable/geist-mono";
 import serif from "@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2?url";
 import sans from "@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2?url";
 import "../styles/site.css";
+import { comparisons } from "../compare";
 import { GITHUB, newTab } from "../links";
 
 interface Props {
@@ -13,9 +14,22 @@ interface Props {
   description: string;
   /** Out of search results, and without an address of its own: the 404 page. */
   hidden?: boolean;
+  /** The picture a shared link shows, 1200 by 630. */
+  image?: { path: string; alt: string };
+  /** What the page is about, as schema.org items for search engines. */
+  schema?: object[];
 }
 
-const { title, description, hidden = false } = Astro.props;
+const {
+  title,
+  description,
+  hidden = false,
+  image = {
+    path: "/og.jpg",
+    alt: "See how fast you grow. A line climbing to 1,615 new followers.",
+  },
+  schema,
+} = Astro.props;
 const url = new URL(Astro.url.pathname, Astro.site).href;
 ---
 
@@ -43,15 +57,24 @@ const url = new URL(Astro.url.pathname, Astro.site).href;
     <meta property="og:site_name" content="OpenAudience" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:image" content={new URL("/og.jpg", Astro.site).href} />
+    <meta property="og:image" content={new URL(image.path, Astro.site).href} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta
-      property="og:image:alt"
-      content="See how fast you grow. A line climbing to 1,615 new followers."
-    />
+    <meta property="og:image:alt" content={image.alt} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:creator" content="@w_kocjan" />
+    {
+      schema ? (
+        <script
+          is:inline
+          type="application/ld+json"
+          set:html={JSON.stringify({
+            "@context": "https://schema.org",
+            "@graph": schema,
+          }).replaceAll("<", "\\u003c")}
+        />
+      ) : null
+    }
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -84,14 +107,9 @@ const url = new URL(Astro.url.pathname, Astro.site).href;
     <slot />
 
     <footer>
-      <a class="wordmark" href="/">OpenAudience</a>
-      <ul>
-        <li><a href="/privacy/">Privacy</a></li>
-        <li><a href="/terms/">Terms</a></li>
-        <li>
-          <a href={`${GITHUB}/blob/main/LICENSE`} {...newTab}>MIT license</a>
-        </li>
-        <li>
+      <div class="home">
+        <a class="wordmark" href="/">OpenAudience</a>
+        <div>
           <a
             class="social"
             href={GITHUB}
@@ -102,8 +120,6 @@ const url = new URL(Astro.url.pathname, Astro.site).href;
               ><use href="#github"></use></svg
             >
           </a>
-        </li>
-        <li>
           <a
             class="social"
             href="https://x.com/w_kocjan"
@@ -117,8 +133,48 @@ const url = new URL(Astro.url.pathname, Astro.site).href;
               ></path></svg
             >
           </a>
-        </li>
-      </ul>
+        </div>
+      </div>
+      {
+        [
+          {
+            title: "Product",
+            links: [
+              { text: "Demo", href: "/demo/" },
+              { text: "Install", href: "/#install" },
+              { text: "EveryApp", href: "https://everyapp.com" },
+            ],
+          },
+          {
+            title: "Compare",
+            links: comparisons.map(({ name, path }) => ({
+              text: name,
+              href: path,
+            })),
+          },
+          {
+            title: "Legal",
+            links: [
+              { text: "Privacy", href: "/privacy/" },
+              { text: "Terms", href: "/terms/" },
+              { text: "MIT license", href: `${GITHUB}/blob/main/LICENSE` },
+            ],
+          },
+        ].map(({ title, links }) => (
+          <nav aria-label={title}>
+            <h2>{title}</h2>
+            <ul>
+              {links.map(({ text, href }) => (
+                <li>
+                  <a href={href} {...(href.startsWith("http") ? newTab : {})}>
+                    {text}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))
+      }
     </footer>
   </body>
 </html>

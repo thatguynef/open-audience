@@ -1,0 +1,134 @@
+{
+  "name": "Social Blade",
+  "checked": "2026-12-22",
+  "title": "Social Blade alternative: open source, self-hosted",
+  "description": "Social Blade vs OpenAudience: price, networks, follower history and setup. See when the free Social Blade site is enough and when to run your own.",
+  "heading": "A Social Blade alternative with X and LinkedIn",
+  "summary": "Social Blade shows public stats and years of history for well-known accounts. OpenAudience puts your brand next to your competitors, on X and LinkedIn too.",
+  "pickThem": [
+    "need follower numbers from before today",
+    "follow Twitch, or want top lists and rankings",
+    "want YouTube earnings estimates",
+    "don’t want to install anything"
+  ],
+  "pickUs": [
+    "compare your brand with competitors on X or LinkedIn",
+    "want to see their best posts and how often they post",
+    "want to ask Claude or ChatGPT about the numbers",
+    "want your data in your own Cloudflare account",
+    "want open source code you can read and change"
+  ],
+  "rows": [
+    {
+      "label": "Open source",
+      "us": "Yes, MIT license",
+      "them": "No"
+    },
+    {
+      "label": "Saved accounts",
+      "us": "Up to 100 per organization, editable in code",
+      "them": "5 free, 15 to 500 paid, per platform"
+    },
+    {
+      "label": "Login",
+      "us": "No login or connecting; add a handle",
+      "them": "Public pages open; Instagram stats need free login"
+    },
+    {
+      "label": "Follower history before you start",
+      "us": "None",
+      "them": "Yes, if Social Blade already tracked the profile"
+    },
+    {
+      "label": "Daily history table",
+      "us": "From the day you add an account",
+      "them": "Free: recent weeks. Paid: up to 3+ years"
+    },
+    {
+      "label": "Post data",
+      "us": "Posts, engagement rate, best posts; 90 days back",
+      "them": "Depends on network; Instagram shows average likes"
+    },
+    {
+      "label": "Export",
+      "us": "CSV or JSON",
+      "them": "Custom reports to Excel; YouTube PDF report cards"
+    },
+    {
+      "label": "API and AI access",
+      "us": "MCP tools for AI clients",
+      "them": "REST API with prepaid credits"
+    },
+    {
+      "label": "Setup",
+      "us": "Cloudflare account, domain, treg token",
+      "them": "Nothing to install"
+    }
+  ],
+  "questions": [
+    {
+      "question": "Is there a free alternative to Social Blade?",
+      "answer": "The OpenAudience code is free, but reading 20 accounts costs about $1.50 a month, on top of the $5 Cloudflare Workers Paid plan. If you only check a few public profiles, stay with a free Social Blade account."
+    },
+    {
+      "question": "Does Social Blade track X or LinkedIn?",
+      "answer": "No, neither is among the five networks it lists. OpenAudience reads X and LinkedIn company pages."
+    },
+    {
+      "question": "Can OpenAudience show older follower numbers?",
+      "answer": "No. Follower history starts the day you add an account. Posts go back 90 days."
+    },
+    {
+      "question": "What do I need to install OpenAudience?",
+      "answer": "A domain, the Cloudflare Workers Paid plan and a few dollars on treg, the service that reads the public numbers. It’s new, first released on December 18, 2026."
+    }
+  ],
+  "sources": [
+    {
+      "label": "Social Blade home",
+      "url": "https://socialblade.com/"
+    },
+    {
+      "label": "Membership plans",
+      "url": "https://socialblade.com/products/subscription/personal"
+    },
+    {
+      "label": "About Social Blade",
+      "url": "https://socialblade.com/info"
+    },
+    {
+      "label": "Business API pricing",
+      "url": "https://socialblade.com/developers"
+    },
+    {
+      "label": "Business API documentation",
+      "url": "https://socialblade.com/developers/docs"
+    },
+    {
+      "label": "YouTube earnings calculator",
+      "url": "https://socialblade.com/youtube/calculator"
+    }
+  ],
+  "prices": [
+    {
+      "label": "Social Blade Free",
+      "note": "All 20 across four networks, with ads",
+      "usd": 0
+    },
+    {
+      "label": "OpenAudience",
+      "note": "Reading the public numbers",
+      "usd": 1.5
+    },
+    {
+      "label": "Social Blade Silver",
+      "note": "All 20 on one network, billed yearly",
+      "usd": 12.5
+    }
+  ],
+  "networks": {
+    "them": ["instagram", "tiktok", "youtube", "facebook"],
+    "note": "Social Blade also covers Twitch."
+  },
+  "pricesNote": "Social Blade’s plans limit how many accounts you can save on each network: 5 on Free, 15 on Bronze, 25 on Silver."
+}

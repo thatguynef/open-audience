@@ -60,11 +60,30 @@ const steps = [
     commands: ["everyapp provider add treg"],
   },
 ];
+const description =
+  "Track followers, views and engagement on X, Instagram, TikTok, YouTube, Facebook and LinkedIn. Free and open source.";
+const url = new URL("/", Astro.site).href;
+const schema = [
+  { "@type": "WebSite", name: "OpenAudience", url },
+  {
+    "@type": "SoftwareApplication",
+    name: "OpenAudience",
+    description,
+    url,
+    image: new URL("/og.jpg", Astro.site).href,
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Cloudflare Workers",
+    license: `${GITHUB}/blob/main/LICENSE`,
+    sameAs: GITHUB,
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  },
+];
 ---
 
 <Page
   title="OpenAudience: track your social media growth"
-  description="Track followers, views and engagement on X, Instagram, TikTok, YouTube, Facebook and LinkedIn. Free and open source."
+  description={description}
+  schema={schema}
 >
     <main>
       <div class="opening">
@@ -346,6 +365,8 @@ const steps = [
     <a class="button sticky" id="sticky" href="#install">Get OpenAudience</a>
 
     <script>
+      import "../notes";
+
       const status = document.getElementById("copied")!;
       for (const button of document.querySelectorAll<HTMLButtonElement>(
         "[data-copy]",
@@ -386,24 +407,5 @@ const steps = [
         "#get, #demo, #install, footer",
       ))
         watch.observe(target);
-
-      // The treg note shows on hover and focus by CSS; a tap or Enter toggles it.
-      const term = document.querySelector<HTMLElement>(".term")!;
-      const trigger = term.querySelector("button")!;
-      const show = (open: boolean) => {
-        term.classList.toggle("open", open);
-        trigger.setAttribute("aria-expanded", String(open));
-      };
-      trigger.addEventListener("click", () =>
-        show(!term.classList.contains("open")),
-      );
-      document.addEventListener("click", ({ target }) => {
-        if (!term.contains(target as Node)) show(false);
-      });
-      document.addEventListener("keydown", ({ key }) => {
-        if (key !== "Escape") return;
-        show(false);
-        if (term.contains(document.activeElement)) trigger.blur();
-      });
     </script>
 </Page>

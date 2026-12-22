@@ -1,6 +1,12 @@
 import type { APIRoute } from "astro";
+import { comparisons } from "../compare";
 
-const PAGES = ["/", "/privacy/", "/terms/"];
+const PAGES = [
+  "/",
+  ...comparisons.map(({ path }) => path),
+  "/privacy/",
+  "/terms/",
+];
 
 export const GET: APIRoute = ({ site }) =>
   new Response(

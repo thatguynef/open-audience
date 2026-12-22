@@ -1,0 +1,281 @@
+---
+import { comparisons } from "../../compare";
+import Page from "../../layouts/Page.astro";
+import { badge, label } from "../../lib";
+import { GITHUB, newTab } from "../../links";
+import { PLATFORMS } from "@/lib/platforms";
+
+export const getStaticPaths = () =>
+  comparisons.map((page) => ({
+    params: { slug: page.path.split("/")[2] },
+    props: { page },
+  }));
+
+const { page } = Astro.props;
+const { name } = page;
+const dearest = Math.max(...page.prices.map(({ usd }) => usd));
+const others = comparisons.filter(({ path }) => path !== page.path);
+const checked = new Date(page.checked).toLocaleDateString("en-US", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const url = (path: string) => new URL(path, Astro.site).href;
+const schema = [
+  {
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "OpenAudience", item: url("/") },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: `${name} alternative`,
+        item: url(page.path),
+      },
+    ],
+  },
+  {
+    "@type": "FAQPage",
+    mainEntity: page.questions.map(({ question, answer }) => ({
+      "@type": "Question",
+      name: question,
+      acceptedAnswer: { "@type": "Answer", text: answer },
+    })),
+  },
+];
+---
+
+<Page
+  title={page.title}
+  description={page.description}
+  image={{
+    path: `/og/${page.path.split("/")[2]}.jpg`,
+    alt: `An alternative to ${name}. The networks where OpenAudience and ${name} track competitors.`,
+  }}
+  schema={schema}
+>
+  <main class="comparison">
+    <header class="panel">
+      <nav class="nav" aria-label="Site">
+        <a class="wordmark" href="/">OpenAudience</a>
+        <a class="nav-link" href={GITHUB} {...newTab}>
+          <svg class="icon" aria-hidden="true"><use href="#github"></use></svg>
+          GitHub
+        </a>
+      </nav>
+      <h1>{page.heading}</h1>
+      <p class="lead">{page.summary}</p>
+      <div class="actions">
+        <a class="button light" href="/demo/">Try the demo</a>
+        <a class="button ghost" href="/#install">Install OpenAudience</a>
+      </div>
+      <img
+        class="shot"
+        src="/compare.webp"
+        width="2400"
+        height="1400"
+        alt="OpenAudience’s Competition tab: three brands’ followers and new followers side by side."
+      />
+    </header>
+
+    <section class="costs">
+      <h2>What 20 accounts cost a month</h2>
+      <dl>
+        {
+          page.prices.map(({ label, note, usd }) => (
+            <div class:list={{ ours: label === "OpenAudience" }}>
+              <dt>
+                {label}
+                <span>{note}</span>
+              </dt>
+              <dd style={`--share: ${usd / dearest}`}>
+                <span class="figure">
+                  ${Number.isInteger(usd) ? usd : usd.toFixed(2)}
+                  {label === "OpenAudience" && "*"}
+                </span>
+              </dd>
+            </div>
+          ))
+        }
+      </dl>
+      <p class="checked notes">
+        <span class="term">
+          <button type="button" aria-expanded="false" aria-controls="cloudflare">
+            * $5 Cloudflare plan
+          </button>
+          <span class="note" id="cloudflare">
+            OpenAudience also needs the Cloudflare Workers Paid plan, $5 a month
+            if you don’t have it yet. The same plan runs your other apps too.
+          </span>
+        </span>
+        <span class="term">
+          <button type="button" aria-expanded="false" aria-controls="plans">
+            {name} plans
+          </button>
+          <span class="note" id="plans">{page.pricesNote}</span>
+        </span>
+      </p>
+    </section>
+
+    <section class="reach">
+      <h2>Where you can follow competitors</h2>
+      <table>
+        <thead>
+          <tr>
+            <td></td>
+            {
+              PLATFORMS.map((platform) => (
+                <th scope="col">
+                  <Fragment set:html={badge(platform, 36)} />
+                  <span class="sr-only">{label(platform)}</span>
+                </th>
+              ))
+            }
+          </tr>
+        </thead>
+        <tbody>
+          {
+            [
+              { tool: "OpenAudience", networks: PLATFORMS },
+              { tool: name, networks: page.networks.them },
+            ].map(({ tool, networks }) => (
+              <tr>
+                <th scope="row">
+                  {tool}
+                  {tool === name && (
+                    <span class="term">
+                      <button
+                        type="button"
+                        aria-expanded="false"
+                        aria-controls="networks"
+                        aria-label={`More on ${name}’s networks`}
+                      >
+                        <svg viewBox="0 0 16 16" aria-hidden="true">
+                          <circle cx="8" cy="8" r="6.500" />
+                          <path d="M8 7.300v3.700M8 5h.01" />
+                        </svg>
+                      </button>
+                      <span class="note" id="networks">
+                        {page.networks.note}
+                      </span>
+                    </span>
+                  )}
+                </th>
+                {PLATFORMS.map((platform) => (
+                  <td>
+                    {networks.includes(platform) ? (
+                      <svg class="yes" viewBox="0 0 24 24" role="img" aria-label="Yes">
+                        <path d="m5 12.500 4.500 4.500L19 7.500" />
+                      </svg>
+                    ) : (
+                      <svg class="no" viewBox="0 0 24 24" role="img" aria-label="No">
+                        <path d="M7 12h10" />
+                      </svg>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </section>
+
+    <div class="picks">
+      {
+        [
+          { tool: "OpenAudience", reasons: page.pickUs },
+          { tool: name, reasons: page.pickThem },
+        ].map(({ tool, reasons }) => (
+          <section>
+            <h2>Pick {tool} if you…</h2>
+            <ul>
+              {reasons.map((reason) => (
+                <li>
+                  <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M2.500 8h11M9 3.500 13.500 8 9 12.500" />
+                  </svg>
+                  {reason}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
+      }
+    </div>
+
+    <section class="versus">
+      <h2>The rest, side by side</h2>
+      <table>
+        <thead>
+          <tr>
+            <td></td>
+            <th scope="col">OpenAudience</th>
+            <th scope="col">{name}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            page.rows.map(({ label, us, them }) => (
+              <tr>
+                <th scope="row">{label}</th>
+                <td data-name="OpenAudience">{us}</td>
+                <td data-name={name}>{them}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+      <p class="checked notes">
+        <span class="term">
+          <button type="button" aria-expanded="false" aria-controls="sources">
+            Sources
+          </button>
+          <span class="note" id="sources">
+            {name}’s own pages, checked in {checked}. {name} is a trademark of
+            its owner, who has no part in OpenAudience.
+            {
+              page.sources.map(({ label, url }) => (
+                <a href={url} {...newTab}>
+                  {label}
+                </a>
+              ))
+            }
+          </span>
+        </span>
+      </p>
+    </section>
+
+    <div class="text">
+      <section>
+        <h2>Questions</h2>
+        {
+          page.questions.map(({ question, answer }) => (
+            <>
+              <h3>{question}</h3>
+              <p>{answer}</p>
+            </>
+          ))
+        }
+      </section>
+      {
+        others.length > 0 && (
+          <section>
+            <h2>More comparisons</h2>
+            <ul>
+              {others.map((other) => (
+                <li>
+                  <a href={other.path}>OpenAudience and {other.name}</a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      }
+    </div>
+  </main>
+
+  <script>
+    import "../../notes";
+  </script>
+</Page>
