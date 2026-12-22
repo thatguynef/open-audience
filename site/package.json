@@ -1,0 +1,24 @@
+{
+  "name": "open-audience-site",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.5",
+  "scripts": {
+    "dev": "astro dev --port 4330",
+    "build": "astro build",
+    "preview": "pnpm build && wrangler dev --port 4330",
+    "deploy": "pnpm build && wrangler deploy",
+    "demo:data": "cd .. && pnpm exec vitest run --config site/scripts/vitest.config.ts",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.1",
+    "astro": "^7.5.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "wrangler": "^4.176.2"
+  }
+}

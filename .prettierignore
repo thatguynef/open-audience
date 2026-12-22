@@ -3,6 +3,11 @@
 .claude/
 public/
 pnpm-lock.yaml
+site/pnpm-lock.yaml
+site/dist/
+site/.astro/
+# Written by `pnpm demo:data` in site/
+site/src/demo/data.json
 routeTree.gen.ts
 drizzle/
 .cloudflare/

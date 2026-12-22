@@ -6,7 +6,7 @@
     "src/router.tsx",
     "src/routes/**/*.{ts,tsx}",
   ],
-  "project": ["**/*.{ts,tsx}", "!src/routeTree.gen.ts"],
+  "project": ["**/*.{ts,tsx}", "!src/routeTree.gen.ts", "!site/**"],
   // shadcn components are copied in whole; pages use only some of each.
   "ignoreIssues": {
     "src/client/components/ui/**": ["exports", "types"],

@@ -1,0 +1,82 @@
+---
+import { themePreferenceInitScript } from "@/client/lib/theme";
+import data from "../../demo/data.json";
+
+// Runs before the app: the clock starts at the day the sample data was read,
+// and the demo opens in light whatever the visitor's system uses.
+const clock = `(() => {
+  const start = ${Date.parse(data.now)};
+  const opened = Date.now();
+  const RealDate = Date;
+  const now = () => start + (RealDate.now() - opened);
+  window.Date = class extends RealDate {
+    constructor(...args) { args.length ? super(...args) : super(now()); }
+    static now() { return now(); }
+  };
+  try {
+    if (!localStorage.getItem("theme-preference")) localStorage.setItem("theme-preference", "light");
+  } catch {}
+})();`;
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta
+      name="description"
+      content="Try OpenAudience with sample data: follower growth, posting activity and competitors on six social networks."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Demo · OpenAudience</title>
+    <script is:inline set:html={clock} />
+    <script is:inline set:html={themePreferenceInitScript} />
+    <style is:inline>
+      .loading {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 14px;
+        margin: 0;
+        background: #e1e1e1;
+        color: #4a505c;
+        font: 500 15px/1.4 system-ui, sans-serif;
+      }
+      .loading::before {
+        content: "";
+        width: 22px;
+        height: 22px;
+        border: 2.5px solid rgb(16 19 26 / 0.16);
+        border-top-color: #4a505c;
+        border-radius: 50%;
+        animation: turn 800ms linear infinite;
+      }
+      noscript .loading::before {
+        display: none;
+      }
+      @keyframes turn {
+        to {
+          rotate: 1turn;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .loading::before {
+          animation-duration: 3s;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="demo">
+      {/* Until the app draws over it. */}
+      <p class="loading" role="status">Loading the demo…</p>
+      <noscript><p class="loading">The demo needs JavaScript.</p></noscript>
+    </div>
+    <script>
+      import "../../demo/main.tsx";
+    </script>
+  </body>
+</html>

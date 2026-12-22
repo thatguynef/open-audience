@@ -2,6 +2,8 @@
 
 Social analytics for your brand and your competitors on X, Instagram, TikTok, YouTube, Facebook and LinkedIn, running on your own [EveryApp](https://everyapp.com) Gateway.
 
+[Website](https://openaudience.sh) · [Live demo](https://openaudience.sh/demo/)
+
 ![A project in OpenAudience: followers, growth and posting activity across six platforms](docs/screenshot.png)
 
 - **Cheap.** Ten accounts cost about $0.80 a month in API calls, billed by [treg](https://treg.to).

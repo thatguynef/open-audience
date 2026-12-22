@@ -1,0 +1,9 @@
+@import "../../../src/client/styles/app.css";
+@source "../../../src/client";
+@source "../../../src/routes";
+
+/* The app keeps its scroll to itself; here, past its end, the page goes on. */
+html,
+body {
+  overscroll-behavior: auto;
+}

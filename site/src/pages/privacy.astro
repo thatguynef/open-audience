@@ -1,0 +1,50 @@
+---
+import Page from "../layouts/Page.astro";
+import { GITHUB, newTab } from "../links";
+---
+
+<Page
+  title="Privacy · OpenAudience"
+  description="What this website and the OpenAudience app do with your data: no accounts, no ads, and your numbers stay in your own Cloudflare account."
+>
+  <main class="doc">
+    <h1>Privacy</h1>
+    <p class="date">Effective December 22, 2026</p>
+
+    <h2>This website</h2>
+    <p>
+      The site counts visits with Plausible Analytics, which sets no cookies and
+      stores no personal data. There are no ads and no accounts. Cloudflare
+      hosts the site and handles your request, including your IP address, to
+      deliver it.
+    </p>
+    <p>
+      The demo runs on made-up accounts. It remembers its theme and sidebar in
+      your browser and sends nothing you do in it anywhere.
+    </p>
+
+    <h2>The app</h2>
+    <p>
+      You install OpenAudience in your own Cloudflare account. The accounts you
+      track and their numbers are stored there. The developer has no access to
+      them and the app sends them no usage data.
+    </p>
+    <p>
+      To read the numbers, the app sends the handles you add to{" "}
+      <a href="https://treg.to" {...newTab}>treg</a>. When you give a website,
+      the app opens that page to look for social links and an icon. EveryApp,
+      Cloudflare and treg handle data under their own policies.
+    </p>
+    <p>
+      The app reads public profiles only: follower counts, posts and their views,
+      likes, comments and shares. You can delete everything it stored with Delete
+      all data in the app’s settings.
+    </p>
+
+    <h2>Questions</h2>
+    <p>
+      Open an issue <a href={`${GITHUB}/issues`} {...newTab}>on GitHub</a>.
+      Issues are public, so leave out anything private.
+    </p>
+  </main>
+</Page>

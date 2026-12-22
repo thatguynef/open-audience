@@ -24,6 +24,7 @@ OpenAudience is an EveryApp app: social analytics for a brand's accounts and its
 - `src/tools.ts`: the MCP tools, through `defineTools`. The Gateway serves them at its `/mcp`.
 - `src/db/schema.ts` and `drizzle/`: the D1 schema and its migrations.
 - `src/client/components/`: app components; `ui/` holds the shadcn components.
+- `site/`: the landing page (Astro), a package of its own: `pnpm install` and `pnpm dev` there. `pnpm preview` serves the built page on its Worker (`site/worker/`), as it ships; `pnpm run deploy` there publishes it. Its demo runs this app's pages from `src/` on sample data (`site/src/demo/`); after changing `tabs.ts` or what a page loads, run `pnpm demo:data` in `site/`.
 - `src/entry.worker.ts`: the Worker, including the 06:00 daily read.
 
 ## Rules that are easy to break
