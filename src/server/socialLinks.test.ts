@@ -43,14 +43,22 @@ describe("parseSocials", () => {
   });
 
   it("finds a person's LinkedIn only where the site names it as its own, and a company first", () => {
-    const person = `<script type="application/ld+json">{"sameAs":"https://www.linkedin.com/in/nefer.lopez/"}</script>`;
-    expect(parseSocials(person, "https://example.com/").handles).toEqual({
-      linkedin: "in/nefer.lopez",
-    });
-    const both = `${person}<a href="https://www.linkedin.com/company/routeloop/">l</a>`;
-    expect(parseSocials(both, "https://example.com/").handles).toEqual({
-      linkedin: "routeloop",
-    });
+    const url = "https://www.linkedin.com/in/nefer.lopez/";
+    const handles = (html: string) =>
+      parseSocials(html, "https://example.com/").handles;
+    const me = `<a rel="me noopener" href="${url}">me</a>`;
+    expect(handles(me)).toEqual({ linkedin: "in/nefer.lopez" });
+    expect(
+      handles(
+        `${me}${me}<a href="https://www.linkedin.com/company/routeloop/">l</a>`,
+      ),
+    ).toEqual({ linkedin: "routeloop" });
+    // An article's author isn't the site's own account.
+    expect(
+      handles(
+        `<meta property="article:author" content="${url}"><script type="application/ld+json">{"author":{"sameAs":"${url}"}}</script>`,
+      ),
+    ).toEqual({});
   });
 
   it("finds a Facebook profile known by its number", () => {

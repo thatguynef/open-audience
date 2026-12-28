@@ -103,7 +103,7 @@ export const PLATFORM_SPECS: Record<Platform, PlatformSpec> = {
     hosts: ["linkedin.com"],
     url: (handle) =>
       `https://www.linkedin.com/${isLinkedinPerson(handle) ? handle : `company/${handle}`}/`,
-    placeholder: "linkedin.com/company/name or /in/name",
+    placeholder: "linkedin.com/company/name or in/name",
     requestsPerRead: 2,
     usdPerRead: 0.008,
     metrics: ["likes", "comments", "shares"],

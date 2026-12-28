@@ -50,6 +50,10 @@ function resolve(href: string, base: URL): URL | null {
 /** The account a link points at, or null for posts, share buttons and pages of the platform itself. */
 const accountOf = (url: URL) => parseHandle(url.href, "x");
 
+/**
+ * A person's LinkedIn is the site's own only where it says so, with
+ * rel="me": other links and metadata also name authors and customers.
+ */
 const isPerson = (account: { platform: Platform; handle: string }) =>
   account.platform === "linkedin" && isLinkedinPerson(account.handle);
 
@@ -101,8 +105,8 @@ export function parseSocials(html: string, pageUrl: string): Discovered {
     } else if (tag === "a" && attrs.href) {
       const url = resolve(attrs.href, base);
       const account = url && accountOf(url);
-      // A plain link to a person can be anyone: a customer quoted, an author.
-      if (account && !isPerson(account)) linked.push(account);
+      const isMe = /(^|\s)me(\s|$)/i.test(attrs.rel ?? "");
+      if (account && (isMe || !isPerson(account))) linked.push(account);
     } else if (tag === "link" && attrs.href && attrs.rel) {
       const rel = attrs.rel.toLowerCase().split(/\s+/);
       const url = resolve(attrs.href, base);
@@ -126,7 +130,7 @@ export function parseSocials(html: string, pageUrl: string): Discovered {
       ) {
         const url = resolve(attrs.content, base);
         const account = url && accountOf(url);
-        if (account) linked.push(account);
+        if (account && !isPerson(account)) linked.push(account);
       }
     }
   }
@@ -141,19 +145,16 @@ export function parseSocials(html: string, pageUrl: string): Discovered {
     for (const value of values) {
       const url = resolve(value, base);
       const account = url && accountOf(url);
-      if (account) sameAs.push(account);
+      if (account && !isPerson(account)) sameAs.push(account);
     }
   }
 
-  const hasCompany = [...sameAs, ...linked].some(
+  const hasCompany = linked.some(
     (account) => account.platform === "linkedin" && !isPerson(account),
   );
   const handles: Discovered["handles"] = {};
   for (const platform of PLATFORMS) {
-    const fromSameAs = sameAs.find(
-      (account) =>
-        account.platform === platform && !(hasCompany && isPerson(account)),
-    );
+    const fromSameAs = sameAs.find((account) => account.platform === platform);
     if (fromSameAs) {
       handles[platform] = fromSameAs.handle;
       continue;

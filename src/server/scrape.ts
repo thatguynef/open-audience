@@ -65,6 +65,9 @@ export class ScrapeError extends Error {
 
   /** A timeout, no answer or a 5xx: worth trying again in a few minutes. */
   retryable = false;
+
+  /** treg asks more than MAX_COST_PER_CALL: every try fails until the app is updated. */
+  tooDear = false;
 }
 
 const tryLater = (message: string) =>
@@ -433,9 +436,12 @@ async function request(
   const stop = stopFor(response);
   if (stop) throw stop;
   if (isTooDear(response))
-    throw new ScrapeError(
-      `treg now asks more than $${MAX_COST_PER_CALL} for this read. Update OpenAudience to read it again.`,
-      "account",
+    throw Object.assign(
+      new ScrapeError(
+        `treg now asks more than $${MAX_COST_PER_CALL} for this read. Update OpenAudience to read it again.`,
+        "account",
+      ),
+      { tooDear: true },
     );
   const body = (await response.json().catch(() => null)) as Json | null;
   if (response.status === 404) {

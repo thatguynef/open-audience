@@ -94,6 +94,14 @@ export function toUrl(raw: string): URL | null {
   }
 }
 
+function decoded(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 /**
  * A handle as the person typed it: `@routeloop`, `routeloop` or a profile URL
  * (`https://x.com/routeloop`, `youtube.com/@routeloop`). A URL also names the
@@ -144,8 +152,11 @@ export function parseHandle(
       platform === "linkedin" && firstPart === "in" ? `in/${first}` : first;
   }
   handle = handle.replace(/^@/, "").trim();
-  const slug = platform === "linkedin" ? handle.replace(/^in\//i, "") : handle;
-  if (!/^[A-Za-z0-9._-]{1,64}$/.test(slug)) return null;
+  if (platform === "linkedin") {
+    // LinkedIn's slugs keep a name's accents, escaped in a pasted URL.
+    handle = decoded(handle).normalize("NFC");
+    if (!/^(in\/)?[\p{L}\p{N}._-]{1,100}$/iu.test(handle)) return null;
+  } else if (!/^[A-Za-z0-9._-]{1,64}$/.test(handle)) return null;
   // Handles are case-insensitive; keep one row per account.
   if (!(platform === "youtube" && isChannelId(handle)))
     handle = handle.toLowerCase();

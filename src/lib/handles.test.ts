@@ -133,6 +133,16 @@ describe("handles on Facebook and LinkedIn", () => {
       parseHandle("https://www.linkedin.com/in/Nefer.Lopez/", "x"),
     ).toEqual(person);
     expect(parseHandle("in/Nefer.Lopez", "linkedin")).toEqual(person);
+    for (const input of [
+      "https://www.linkedin.com/in/Michał-Żak/",
+      "https://www.linkedin.com/in/micha%C5%82-%C5%BCak/",
+      "in/michał-żak",
+    ])
+      expect(parseHandle(input, "linkedin")).toEqual({
+        platform: "linkedin",
+        handle: "in/michał-żak",
+      });
+    expect(parseHandle("in/a%2Fb", "linkedin")).toBeNull();
     expect(profileUrl("linkedin", "in/nefer.lopez")).toBe(
       "https://www.linkedin.com/in/nefer.lopez/",
     );
