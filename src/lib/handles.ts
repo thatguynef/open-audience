@@ -2,6 +2,7 @@ import {
   PLATFORMS,
   PLATFORM_SPECS,
   isChannelId,
+  isFacebookId,
   type Platform,
 } from "./platforms";
 
@@ -113,18 +114,30 @@ export function parseHandle(
     if (!fromHost) return null;
     platform = fromHost;
     const parts = asUrl.pathname.split("/").filter(Boolean);
+    const firstPart = parts[0]?.toLowerCase() ?? "";
+    // A Facebook profile without a username has a numeric id: profile.php?id=<id>
+    // or /people/<name>/<id>/. Store the id; profileUrl() turns it back into profile.php.
+    if (
+      platform === "facebook" &&
+      (firstPart === "profile.php" || firstPart === "people")
+    ) {
+      const id =
+        firstPart === "profile.php" ? asUrl.searchParams.get("id") : parts[2];
+      const isPost = parts.length > 3;
+      return id && isFacebookId(id) && !isPost
+        ? { platform, handle: id }
+        : null;
+    }
     const prefixed = PREFIXES[platform]?.includes(parts[0] ?? "") ?? false;
     const afterHandle = parts[prefixed ? 2 : 1]?.toLowerCase() ?? "";
-    const firstPart = parts[0]?.toLowerCase() ?? "";
     if (
       NOT_ACCOUNTS.has(firstPart) ||
       firstPart.endsWith(".php") ||
       POST_SUBROUTES.has(afterHandle)
     )
       return null;
-    // A person's LinkedIn, or a Facebook profile known only by its number (profile.php), can't be read.
+    // A person's LinkedIn can't be read.
     if (platform === "linkedin" && parts[0] !== "company") return null;
-    if (platform === "facebook" && parts[0] === "people") return null;
     // youtube.com/channel/UC… names the channel by id, which the reader asks for as channelId.
     const first = prefixed ? parts[1] : parts[0];
     if (!first) return null;

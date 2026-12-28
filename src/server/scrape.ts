@@ -453,6 +453,13 @@ async function request(
   }
   if (!body || typeof body !== "object" || Array.isArray(body))
     throw unexpected();
+  // Facebook answers 200 for a private or age-restricted profile.
+  if (body.isPrivate === true) {
+    throw new ScrapeError(
+      "This profile is private or age-restricted. Reads are paused until the handle is changed.",
+      "missing",
+    );
+  }
   // Instagram answers 200 for a private or missing profile, LinkedIn for a
   // company page that's gone.
   if (body.error === "not_found" || body.data?.error_code === "dead_page") {
@@ -689,8 +696,8 @@ export function youtubePosts(body: Json): PostStats[] | null {
   );
 }
 
-// Facebook: a Page's followers; its posts carry reactions and comments, and
-// views only on videos.
+// Facebook: a Page's or public personal profile's followers; its posts carry
+// reactions and comments, and views only on videos.
 export function facebookProfile(body: Json): ProfileStats {
   return {
     displayName: str(body.name),

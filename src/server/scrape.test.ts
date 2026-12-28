@@ -113,6 +113,42 @@ describe("scrapeProfile", () => {
     expect(scrape.posts.length).toBeGreaterThan(0);
   });
 
+  it("reads a Facebook personal profile by its numeric id", async () => {
+    const { fetcher, asked } = serve({
+      "/call/scrapecreators/v1/facebook/profile": [200, facebookProfileBody],
+      "/call/scrapecreators/v1/facebook/profile/posts": [
+        200,
+        facebookPostsBody,
+      ],
+    });
+    const scrape = await scrapeProfile(fetcher, "facebook", "100044377571572");
+    expect(asked.map((path) => path.split("?")[0])).toEqual([
+      "/call/scrapecreators/v1/facebook/profile",
+      "/call/scrapecreators/v1/facebook/profile/posts",
+    ]);
+    expect(new URLSearchParams(asked[0]!.split("?")[1]).get("url")).toBe(
+      "https://www.facebook.com/profile.php?id=100044377571572",
+    );
+    expect(scrape.profile.followers).toBe(13062);
+    expect(scrape.posts).toHaveLength(3);
+  });
+
+  it("pauses a private or age-restricted Facebook profile without asking for its posts", async () => {
+    const { fetcher, asked } = serve({
+      "/call/scrapecreators/v1/facebook/profile": [
+        200,
+        { success: true, isPrivate: true },
+      ],
+    });
+    await expect(scrapeProfile(fetcher, "facebook", "a")).rejects.toMatchObject(
+      {
+        kind: "missing",
+        message: expect.stringMatching(/private or age-restricted/),
+      },
+    );
+    expect(asked).toHaveLength(1);
+  });
+
   it.each([
     [401, "stop"],
     [402, "stop"],
