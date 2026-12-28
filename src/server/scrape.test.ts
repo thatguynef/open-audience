@@ -4,7 +4,7 @@ import facebookProfileBody from "./fixtures/facebook-profile.json";
 import instagramProfileBody from "./fixtures/instagram-profile.json";
 import linkedinCompanyBody from "./fixtures/linkedin-company.json";
 import linkedinPersonBody from "./fixtures/linkedin-person.json";
-import linkedinPersonPostsBody from "./fixtures/linkedin-person-posts.json";
+import linkedinPostsBody from "./fixtures/linkedin-posts.json";
 import tiktokProfileBody from "./fixtures/tiktok-profile.json";
 import tiktokVideosBody from "./fixtures/tiktok-videos.json";
 import xProfileBody from "./fixtures/x-profile.json";
@@ -15,11 +15,11 @@ import {
   ScrapeError,
   facebookPosts,
   facebookProfile,
-  linkedinPersonPosts,
   linkedinPosts,
   linkedinProfile,
   instagramPosts,
   instagramProfile,
+  scrapeOlderPosts,
   scrapeProfile,
   tiktokPosts,
   tiktokProfile,
@@ -116,34 +116,40 @@ describe("scrapeProfile", () => {
     expect(scrape.posts.length).toBeGreaterThan(0);
   });
 
-  it("reads a LinkedIn personal profile and its 20 newest posts", async () => {
+  it("reads a Facebook personal profile by its numeric id", async () => {
     const { fetcher, asked } = serve({
-      "/call/tikhub.x.linkedin-web-v2-get-user-profile": [
+      "/call/scrapecreators/v1/facebook/profile": [200, facebookProfileBody],
+      "/call/scrapecreators/v1/facebook/profile/posts": [
         200,
-        linkedinPersonBody,
-      ],
-      "/call/tikhub.x.linkedin-web-v2-get-user-posts": [
-        200,
-        linkedinPersonPostsBody,
+        facebookPostsBody,
       ],
     });
-    const scrape = await scrapeProfile(fetcher, "linkedin", "in/routeloop");
+    const scrape = await scrapeProfile(fetcher, "facebook", "100044377571572");
     expect(asked.map((path) => path.split("?")[0])).toEqual([
-      "/call/tikhub.x.linkedin-web-v2-get-user-profile",
-      "/call/tikhub.x.linkedin-web-v2-get-user-posts",
+      "/call/scrapecreators/v1/facebook/profile",
+      "/call/scrapecreators/v1/facebook/profile/posts",
     ]);
     expect(new URLSearchParams(asked[0]!.split("?")[1]).get("url")).toBe(
-      "https://www.linkedin.com/in/routeloop/",
+      "https://www.facebook.com/profile.php?id=100044377571572",
     );
-    expect(scrape.profile.followers).toBe(4321);
-    expect(scrape.posts[0]).toMatchObject({
-      postId: "7500000000000000001",
-      likes: 31,
-      comments: 4,
-      publishedAt: "2026-12-14T21:49:19.000Z",
+    expect(scrape.profile.followers).toBe(13062);
+    expect(scrape.posts).toHaveLength(3);
+  });
+
+  it("pauses a private or age-restricted Facebook profile without asking for its posts", async () => {
+    const { fetcher, asked } = serve({
+      "/call/scrapecreators/v1/facebook/profile": [
+        200,
+        { success: true, isPrivate: true },
+      ],
     });
-    // The personal posts endpoint has no older-page cursor.
-    expect(scrape.next).toBeNull();
+    await expect(scrapeProfile(fetcher, "facebook", "a")).rejects.toMatchObject(
+      {
+        kind: "missing",
+        message: expect.stringMatching(/private or age-restricted/),
+      },
+    );
+    expect(asked).toHaveLength(1);
   });
 
   it.each([
@@ -181,30 +187,6 @@ describe("scrapeProfile", () => {
     });
     await expect(scrapeProfile(fetcher, "x", "a")).rejects.toThrow(
       /60 seconds/,
-    );
-  });
-
-  it("tells a per-call ceiling refusal from an empty balance", async () => {
-    const ceiling = serve({
-      "/call/scrapecreators/v1/tiktok/profile": new Response(
-        JSON.stringify({ error: "route_max_cost" }),
-        { status: 402, headers: { "X-Treg-Error-Code": "route_max_cost" } },
-      ),
-    });
-    await expect(scrapeProfile(ceiling.fetcher, "tiktok", "a")).rejects.toThrow(
-      /per-call limit/,
-    );
-    const empty = serve({
-      "/call/scrapecreators/v1/tiktok/profile": new Response(
-        JSON.stringify({ error: "insufficient_balance" }),
-        {
-          status: 402,
-          headers: { "X-Treg-Error-Code": "insufficient_balance" },
-        },
-      ),
-    });
-    await expect(scrapeProfile(empty.fetcher, "tiktok", "a")).rejects.toThrow(
-      /balance is empty/,
     );
   });
 
@@ -275,18 +257,66 @@ describe("scrapeProfile", () => {
       kind: "stop",
     });
     const dead = serve({
-      "/call/tikhub.x.linkedin-web-v2-get-company-profile": [
+      "/call/harvestapi.linkedin.company.profile": [
         200,
-        {
-          code: 200,
-          data: { error: "HTTP 404 - dead page", error_code: "dead_page" },
-        },
+        { error: "Company not found", status: 404, element: null },
       ],
     });
     await expect(
       scrapeProfile(dead.fetcher, "linkedin", "a"),
     ).rejects.toMatchObject({ kind: "missing" });
   });
+
+  it("fails only this account when treg asks more than the ceiling", async () => {
+    const { fetcher } = serve({
+      "/call/harvestapi.linkedin.company.profile": new Response("{}", {
+        status: 402,
+        headers: { "X-Treg-Error": "1", "X-Treg-Error-Code": "route_max_cost" },
+      }),
+    });
+    await expect(scrapeProfile(fetcher, "linkedin", "a")).rejects.toMatchObject(
+      {
+        kind: "account",
+        message: expect.stringMatching(/asks more than/),
+      },
+    );
+  });
+
+  it.each([
+    ["routeloop", "company", "company", linkedinCompanyBody, 7986],
+    ["in/routeloop", "user", "profile", linkedinPersonBody, 4321],
+  ])(
+    "reads LinkedIn's %s and pages its posts",
+    async (handle, kind, param, profileBody, followers) => {
+      const profilePath = `/call/harvestapi.linkedin.${kind}.profile${kind === "user" ? ".main" : ""}`;
+      const postsPath = `/call/harvestapi.linkedin.${kind}.posts`;
+      const { fetcher, asked } = serve({
+        [profilePath]: [200, profileBody],
+        [postsPath]: [200, linkedinPostsBody],
+      });
+      const scrape = await scrapeProfile(fetcher, "linkedin", handle);
+      expect(scrape.profile).toMatchObject({
+        displayName: "Routeloop",
+        followers,
+      });
+      // The repost is someone else's post.
+      expect(scrape.posts).toHaveLength(2);
+      expect(scrape.next).toBe("page2:dG9rZW4=");
+      await scrapeOlderPosts(fetcher, "linkedin", handle, scrape.next!);
+      // An offset stored for the provider read before.
+      await scrapeOlderPosts(fetcher, "linkedin", handle, "20");
+      const [, , second, restarted] = asked.map((path) =>
+        Object.fromEntries(new URLSearchParams(path.split("?")[1])),
+      );
+      const page = `https://www.linkedin.com/${kind === "user" ? handle : `company/${handle}`}/`;
+      expect(second).toEqual({
+        [param]: page,
+        page: "2",
+        paginationToken: "dG9rZW4=",
+      });
+      expect(restarted).toEqual({ [param]: page, page: "1" });
+    },
+  );
 
   it("reads a YouTube channel id as channelId", async () => {
     const id = "UCrouteloop0000000000000";
@@ -323,32 +353,17 @@ describe("parsers for Facebook and LinkedIn", () => {
     expect(posts[0]!.publishedAt).toMatch(/^2026-12-/);
   });
 
-  it("reads a LinkedIn company's followers and its posts' likes and comments", () => {
+  it("reads LinkedIn's followers and its posts' likes, comments and shares", () => {
     expect(linkedinProfile(linkedinCompanyBody)).toMatchObject({
       followers: 7986,
     });
-    expect(linkedinPosts(linkedinCompanyBody)![0]).toMatchObject({
+    expect(linkedinPosts(linkedinPostsBody)![0]).toMatchObject({
       postId: "7500000000000000001",
       likes: 42,
       comments: 5,
+      shares: 3,
       views: null,
       publishedAt: "2026-12-14T21:49:19.259Z",
-    });
-  });
-
-  it("reads a LinkedIn personal profile's followers and its posts", () => {
-    expect(linkedinProfile(linkedinPersonBody)).toMatchObject({
-      displayName: "Routeloop",
-      avatarUrl: "https://media.licdn.com/dms/image/routeloop_avatar",
-      followers: 4321,
-    });
-    expect(linkedinPersonPosts(linkedinPersonPostsBody)![0]).toMatchObject({
-      postId: "7500000000000000001",
-      url: "https://www.linkedin.com/feed/update/urn:li:activity:7500000000000000001/",
-      likes: 31,
-      comments: 4,
-      views: null,
-      publishedAt: "2026-12-14T21:49:19.000Z",
     });
   });
 });

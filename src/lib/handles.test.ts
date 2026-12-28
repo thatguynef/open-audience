@@ -128,13 +128,11 @@ describe("handles on Facebook and LinkedIn", () => {
   });
 
   it("reads a personal LinkedIn profile and keeps its kind", () => {
+    const person = { platform: "linkedin", handle: "in/nefer.lopez" };
     expect(
       parseHandle("https://www.linkedin.com/in/Nefer.Lopez/", "x"),
-    ).toEqual({ platform: "linkedin", handle: "in/nefer.lopez" });
-    expect(parseHandle("in/Nefer.Lopez", "linkedin")).toEqual({
-      platform: "linkedin",
-      handle: "in/nefer.lopez",
-    });
+    ).toEqual(person);
+    expect(parseHandle("in/Nefer.Lopez", "linkedin")).toEqual(person);
     expect(profileUrl("linkedin", "in/nefer.lopez")).toBe(
       "https://www.linkedin.com/in/nefer.lopez/",
     );
@@ -146,10 +144,20 @@ describe("handles on Facebook and LinkedIn", () => {
   it("refuses what can't be read", () => {
     expect(parseHandle("https://www.linkedin.com/in/", "linkedin")).toBeNull();
     expect(
-      parseHandle("https://www.linkedin.com/feed/", "linkedin"),
+      parseHandle("https://www.linkedin.com/school/some-school/", "linkedin"),
+    ).toBeNull();
+    expect(parseHandle("in/someone", "x")).toBeNull();
+    expect(
+      parseHandle("https://www.facebook.com/profile.php?id=abc", "facebook"),
     ).toBeNull();
     expect(
-      parseHandle("https://www.facebook.com/profile.php?id=123", "facebook"),
+      parseHandle("https://www.facebook.com/people/Some-Name/", "facebook"),
+    ).toBeNull();
+    expect(
+      parseHandle(
+        "https://www.facebook.com/people/Some-Name/123/posts/456",
+        "facebook",
+      ),
     ).toBeNull();
     expect(
       parseHandle("https://www.facebook.com/p/Some-Page-100064/", "facebook"),
@@ -157,6 +165,22 @@ describe("handles on Facebook and LinkedIn", () => {
     expect(
       parseHandle("https://www.linkedin.com/school/some-school/", "linkedin"),
     ).toBeNull();
+  });
+
+  it("reads a Facebook profile known by its number", () => {
+    const id = "100044377571572";
+    expect(
+      parseHandle(`https://www.facebook.com/profile.php?id=${id}`, "x"),
+    ).toEqual({ platform: "facebook", handle: id });
+    expect(
+      parseHandle(`https://m.facebook.com/people/Nefer-Lopez/${id}/`, "x"),
+    ).toEqual({ platform: "facebook", handle: id });
+    expect(profileUrl("facebook", id)).toBe(
+      `https://www.facebook.com/profile.php?id=${id}`,
+    );
+    expect(profileUrl("facebook", "routeloop")).toBe(
+      "https://www.facebook.com/routeloop",
+    );
   });
 
   it("keeps a YouTube channel id as it is and links it as a channel", () => {

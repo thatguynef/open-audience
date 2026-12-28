@@ -9,13 +9,10 @@ import { sumOrNull } from "@/lib/metrics";
 // platforms from ScrapeCreators' endpoints, which treg relays.
 const TREG = "https://treg.to/call/";
 const RELAYED = `${TREG}scrapecreators`;
-// TikHub's LinkedIn reads often take 15 seconds or more.
+// Some of treg's providers take 15 seconds or more.
 const REQUEST_TIMEOUT_MS = 45_000;
-/**
- * The most one treg call may cost, in USD. The dearest read is a page of
- * older LinkedIn posts at $0.05; a lower ceiling gets a 402 route_max_cost.
- */
-const MAX_COST_PER_CALL = "0.06";
+/** treg picks no provider above this price per call, in USD. */
+const MAX_COST_PER_CALL = "0.005";
 
 interface ProfileStats {
   displayName: string | null;
@@ -199,49 +196,35 @@ function stepsFor(
       };
     }
     case "linkedin": {
-      if (isLinkedinPerson(handle)) {
-        // A personal profile's posts come from a second call. That endpoint
-        // returns the 20 newest posts only: there is no cursor for older ones.
-        const posts = `${TREG}tikhub.x.linkedin-web-v2-get-user-posts`;
-        return {
-          profile: get(
-            `${TREG}tikhub.x.linkedin-web-v2-get-user-profile`,
-            byUrl,
-          ),
-          readProfile: linkedinProfile,
-          posts: get(posts, byUrl),
-          readPosts: linkedinPersonPosts,
-          readNext: () => null,
-          older: (cursor) => fetchPage(posts, { ...byUrl, start: cursor }),
-          readOlder: linkedinPersonPosts,
-          readOlderNext: () => null,
-        };
-      }
-      // The company page carries its newest posts; older ones come from its
-      // posts list, by offset.
-      const posts = `${TREG}tikhub.x.linkedin-web-v2-get-company-posts`;
+      const kind = isLinkedinPerson(handle) ? "user" : "company";
+      const page = profileUrl(platform, handle);
+      const posts = `${TREG}harvestapi.linkedin.${kind}.posts`;
+      const params: Record<string, string> =
+        kind === "user" ? { profile: page } : { company: page };
       return {
-        profile: get(
-          `${TREG}tikhub.x.linkedin-web-v2-get-company-profile`,
-          byUrl,
-        ),
+        profile:
+          kind === "user"
+            ? get(`${TREG}harvestapi.linkedin.user.profile.main`, {
+                url: page,
+                main: "true",
+              })
+            : get(`${TREG}harvestapi.linkedin.company.profile`, byUrl),
         readProfile: linkedinProfile,
+        posts: get(posts, params),
         readPosts: linkedinPosts,
-        readNext: (body) => {
-          const count = list(body.data?.updates)?.length;
-          return count ? String(count) : null;
+        readNext: linkedinNext,
+        older: (cursor) => {
+          // A cursor in another form is an offset stored for the provider
+          // read before this one: start over from the newest page.
+          const [, number = "1", token] = /^page(\d+):(.*)$/.exec(cursor) ?? [];
+          return fetchPage(posts, {
+            ...params,
+            page: number,
+            ...(token ? { paginationToken: token } : {}),
+          });
         },
-        older: (cursor) =>
-          fetchPage(posts, { ...byUrl, sort_by: "recent", start: cursor }),
-        readOlder: linkedinFeed,
-        readOlderNext: (body) => {
-          const paging = body.data?.paging ?? {};
-          const start = num(paging.start);
-          const count = num(paging.count);
-          return paging.has_more && start !== null && count
-            ? String(start + count)
-            : null;
-        },
+        readOlder: linkedinPosts,
+        readOlderNext: linkedinNext,
       };
     }
   }
@@ -449,6 +432,11 @@ async function request(
   if (refusal) throw new ScrapeError(refusal.setup ?? refusal.message, "stop");
   const stop = stopFor(response);
   if (stop) throw stop;
+  if (isTooDear(response))
+    throw new ScrapeError(
+      `treg now asks more than $${MAX_COST_PER_CALL} for this read. Update OpenAudience to read it again.`,
+      "account",
+    );
   const body = (await response.json().catch(() => null)) as Json | null;
   if (response.status === 404) {
     // treg's own 404: it knows no such endpoint, which no other account gets past either.
@@ -474,9 +462,17 @@ async function request(
   }
   if (!body || typeof body !== "object" || Array.isArray(body))
     throw unexpected();
-  // Instagram answers 200 for a private or missing profile, LinkedIn for a
-  // company page that's gone.
-  if (body.error === "not_found" || body.data?.error_code === "dead_page") {
+  // Facebook answers 200 for a private or age-restricted profile.
+  if (body.isPrivate === true) {
+    throw new ScrapeError(
+      "This profile is private or age-restricted. Reads are paused until the handle is changed.",
+      "missing",
+    );
+  }
+  // Instagram and LinkedIn answer 200 for a missing profile; LinkedIn's
+  // answer carries the status of its own.
+  const ownStatus = num(body.status) ?? 200;
+  if (body.error === "not_found" || ownStatus === 404) {
     throw new ScrapeError(
       str(body.message) && body.error === "not_found"
         ? `${body.message}. Reads are paused until the handle is fixed.`
@@ -484,7 +480,7 @@ async function request(
       "missing",
     );
   }
-  if (body.success === false) {
+  if (body.success === false || ownStatus >= 400) {
     throw new ScrapeError(
       `treg couldn't read this profile${str(body.message) ? ` (${body.message})` : ""}. Next try: tomorrow.`,
       "transient",
@@ -496,16 +492,16 @@ async function request(
 /** Whether treg charges for an answer with this status: never for a 5xx or a 429. */
 export const charged = (status: number) => status !== 429 && status < 500;
 
-/** A refusal no other account can get past, known from the answer's status and headers. */
+/** treg asks more for this call than MAX_COST_PER_CALL; other accounts' reads may cost less. */
+const isTooDear = (response: Response) =>
+  response.status === 402 &&
+  response.headers.get("X-Treg-Error-Code") === "route_max_cost";
+
+/** A refusal no other account can get past, known from the answer's status and headers alone. */
 export function stopFor(response: Response): ScrapeError | null {
   if (response.headers.has(GATEWAY_ERROR_HEADER))
     return new ScrapeError("The Gateway refused the request.", "stop");
-  if (response.status === 402) {
-    if (response.headers.get("X-Treg-Error-Code") === "route_max_cost")
-      return new ScrapeError(
-        `treg refused the call: it costs more than OpenAudience's $${MAX_COST_PER_CALL} per-call limit.`,
-        "stop",
-      );
+  if (response.status === 402 && !isTooDear(response)) {
     return new ScrapeError(
       "Your treg balance is empty. Top up at treg.to.",
       "stop",
@@ -715,8 +711,8 @@ export function youtubePosts(body: Json): PostStats[] | null {
   );
 }
 
-// Facebook: a Page's followers; its posts carry reactions and comments, and
-// views only on videos.
+// Facebook: a Page's or public personal profile's followers; its posts carry
+// reactions and comments, and views only on videos.
 export function facebookProfile(body: Json): ProfileStats {
   return {
     displayName: str(body.name),
@@ -748,91 +744,45 @@ export function facebookPosts(body: Json): PostStats[] | null {
   );
 }
 
-// LinkedIn, from TikHub. A company page's one call gives its followers and
-// newest posts; a personal profile's followers and newest posts are two calls.
+// LinkedIn, from HarvestAPI: company pages and people have the same posts.
 export function linkedinProfile(body: Json): ProfileStats {
-  const account = body.data ?? {};
-  const name =
-    str(account.name) ??
-    str([account.first_name, account.last_name].filter(Boolean).join(" "));
+  const account = body.element ?? {};
   return {
-    displayName: name,
-    avatarUrl: str(account.logo) ?? str(account.avatar),
-    followers: num(account.followers ?? account.follower_count),
+    displayName:
+      str(account.name) ??
+      str([account.firstName, account.lastName].filter(Boolean).join(" ")),
+    avatarUrl: str(account.logo) ?? str(account.photo),
+    followers: num(account.followerCount),
     postsCount: null,
   };
 }
 
+/** A plain repost is someone else's post, with that post's numbers, and is left out. */
 export function linkedinPosts(body: Json): PostStats[] | null {
   return (
-    list(body.data?.updates)?.flatMap((post) => {
-      const id = str(post.post_id);
-      const url = str(post.post_url);
-      if (!id || !url) return [];
-      return [
-        {
-          postId: id,
-          url,
-          text: str(post.text),
-          publishedAt: iso(post.date),
-          views: null,
-          likes: num(post.likes_count),
-          comments: num(post.comments_count),
-          shares: null,
-        },
-      ];
-    }) ?? null
-  );
-}
-
-/** A personal profile's 20 newest posts, from TikHub's member posts endpoint. */
-export function linkedinPersonPosts(body: Json): PostStats[] | null {
-  return (
-    list(body.data?.data)?.flatMap((post) => {
-      const id = str(post.urn) ?? str(post.id);
-      const url = str(post.post_url) ?? str(post.url);
-      if (!id || !url) return [];
-      const posted = str(post.posted);
-      return [
-        {
-          postId: id,
-          url,
-          text: str(post.text),
-          // TikHub's `posted` is "YYYY-MM-DD HH:MM:SS" with no offset.
-          publishedAt:
-            posted && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(posted)
-              ? iso(`${posted.replace(" ", "T")}Z`)
-              : iso(posted ?? post.created_at),
-          views: null,
-          likes: num(post.num_likes ?? post.likes_count),
-          comments: num(post.num_comments ?? post.comments_count),
-          shares: null,
-        },
-      ];
-    }) ?? null
-  );
-}
-
-/** A company page's posts list: the same posts as the page's own, in another shape. */
-function linkedinFeed(body: Json): PostStats[] | null {
-  return (
-    list(body.data?.data)?.flatMap((post) => {
+    list(body.elements)?.flatMap((post) => {
       const id = str(post.id);
-      if (!id) return [];
+      const url = str(post.linkedinUrl);
+      if (!id || !url || post.repostedBy) return [];
       return [
         {
           postId: id,
-          url:
-            str(post.url) ??
-            `https://www.linkedin.com/feed/update/urn:li:activity:${id}`,
-          text: str(post.text),
-          publishedAt: iso(post.created_at),
+          url,
+          text: str(post.content),
+          publishedAt: iso(post.postedAt?.date),
           views: null,
-          likes: num(post.activity?.num_likes),
-          comments: num(post.activity?.num_comments),
-          shares: num(post.activity?.num_shares),
+          likes: num(post.engagement?.likes),
+          comments: num(post.engagement?.comments),
+          shares: num(post.engagement?.shares),
         },
       ];
     }) ?? null
   );
+}
+
+/** The page after this one and the token it needs, as `page2:token`. LinkedIn gives no count, so only an empty page is known to be the last. */
+function linkedinNext(body: Json): string | null {
+  const { pageNumber, paginationToken } = body.pagination ?? {};
+  if (!list(body.elements)?.length) return null;
+  return `page${(num(pageNumber) ?? 1) + 1}:${str(paginationToken) ?? ""}`;
 }

@@ -22,12 +22,7 @@ import {
   replies,
 } from "@/db/schema";
 import { periodDates } from "@/lib/periods";
-import {
-  PLATFORMS,
-  PLATFORM_SPECS,
-  isLinkedinPerson,
-  readPlan,
-} from "@/lib/platforms";
+import { PLATFORMS, PLATFORM_SPECS } from "@/lib/platforms";
 import type { Profile } from "./profiles";
 import {
   ScrapeError,
@@ -184,18 +179,13 @@ export const lastRead = (rows: { lastSnapshotAt: string | null }[]) =>
     .sort()
     .at(-1) || null;
 
-/** A platform's requests per read, in SQL, for the `platform` and `handle` columns. */
+/** A platform's requests per read, in SQL, for the column `platform`. */
 const requestsOf = (
   platform: ReturnType<typeof sql.identifier> | typeof profiles.platform,
-  handle: ReturnType<typeof sql.identifier> | typeof profiles.handle,
 ) =>
   sql`CASE ${platform} ${sql.join(
     PLATFORMS.map((name) =>
-      name === "linkedin"
-        ? sql`WHEN 'linkedin' THEN CASE WHEN ${handle} LIKE 'in/%' THEN 2 ELSE 1 END`
-        : sql.raw(
-            `WHEN '${name}' THEN ${PLATFORM_SPECS[name].requestsPerRead}`,
-          ),
+      sql.raw(`WHEN '${name}' THEN ${PLATFORM_SPECS[name].requestsPerRead}`),
     ),
     sql` `,
   )} END`;
@@ -207,7 +197,7 @@ const requestsOf = (
  */
 function budgetOf(orgId: string, day: string) {
   const spent = sql`coalesce((SELECT CASE WHEN ${orgSettings.requestsDate} = ${day} THEN ${orgSettings.requests} ELSE 0 END FROM ${orgSettings} WHERE ${orgSettings.orgId} = ${orgId}), 0)`;
-  const cap = sql`(SELECT 2 * total(${requestsOf(sql.identifier("platform"), sql.identifier("handle"))}) + ${PAGES_PER_ACCOUNT} * count(*) + ${BUDGET_SLACK} + ${HISTORY_PAGES_PER_DAY} FROM ${profiles} AS others WHERE others.org_id = ${orgId} AND others.paused = 0)`;
+  const cap = sql`(SELECT 2 * total(${requestsOf(sql.identifier("platform"))}) + ${PAGES_PER_ACCOUNT} * count(*) + ${BUDGET_SLACK} + ${HISTORY_PAGES_PER_DAY} FROM ${profiles} AS others WHERE others.org_id = ${orgId} AND others.paused = 0)`;
   const current = sql`coalesce((SELECT ${orgSettings.requestsDate} FROM ${orgSettings} WHERE ${orgSettings.orgId} = ${orgId}), '') <= ${day}`;
   return { spent, cap, current };
 }
@@ -263,7 +253,7 @@ async function reserve(
   const day = utcDate(now);
   const token = `${now.toISOString()}~${crypto.randomUUID().slice(0, 8)}`;
   const { spent, cap, current } = budgetOf(orgId, day);
-  const cost = requestsOf(profiles.platform, profiles.handle);
+  const cost = requestsOf(profiles.platform);
   const claimedHere = and(
     eq(profiles.orgId, orgId),
     eq(profiles.id, profileId),
@@ -426,7 +416,7 @@ async function snapshotProfile(
   /** Requests still out at this time (epoch ms) are aborted, so the read can store what it has. */
   hardStop = Infinity,
 ): Promise<ReadResult> {
-  const reserved = readPlan(profile.platform, profile.handle).requests;
+  const reserved = PLATFORM_SPECS[profile.platform].requestsPerRead;
   const day = utcDate(now);
   let requests = 0;
   let billed = 0;
@@ -729,16 +719,9 @@ async function snapshotProfile(
         historyCursor = await pageBack(historyCursor, cutoff, Infinity, true);
     }
   }
-  // No older posts left to read: they're known back to the cutoff. A personal
-  // LinkedIn profile's endpoint stops at its 20 newest posts: without older
-  // ones, they're only known back to the oldest post it returned.
-  const oldest = newestFirst(read).at(-1)?.publishedAt;
+  // No older posts left to read: they're known back to the cutoff.
   const postsFrom =
-    !postsError && !backfilling && !historyCursor
-      ? isLinkedinPerson(profile.handle) && oldest && oldest > cutoff
-        ? oldest
-        : cutoff
-      : null;
+    !postsError && !backfilling && !historyCursor ? cutoff : null;
   // Later reads read new posts first, then replies back to where the last
   // read began; one cut short gets there next time.
   if (readsReplies && profile.repliesReadAt) {

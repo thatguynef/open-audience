@@ -14,11 +14,11 @@ export type Platform = (typeof PLATFORMS)[number];
 /** A YouTube channel id (`UC…`), kept as it is; YouTube handles are case-insensitive. */
 export const isChannelId = (handle: string) => /^UC[\w-]{22}$/.test(handle);
 
-/**
- * A LinkedIn personal profile is stored as `in/<slug>`; a company page is
- * stored as its bare slug. The prefix keeps the two apart in one platform.
- */
+/** A LinkedIn person, stored as `in/<slug>`; a company page is its bare slug. */
 export const isLinkedinPerson = (handle: string) => handle.startsWith("in/");
+
+/** A Facebook numeric profile id (`100044…`), which is read as profile.php?id=<id>. */
+export const isFacebookId = (handle: string) => /^\d{1,64}$/.test(handle);
 
 type Metric = "views" | "likes" | "comments" | "shares";
 
@@ -88,7 +88,10 @@ export const PLATFORM_SPECS: Record<Platform, PlatformSpec> = {
   facebook: {
     label: "Facebook",
     hosts: ["facebook.com", "fb.com"],
-    url: (handle) => `https://www.facebook.com/${handle}`,
+    url: (handle) =>
+      isFacebookId(handle)
+        ? `https://www.facebook.com/profile.php?id=${handle}`
+        : `https://www.facebook.com/${handle}`,
     placeholder: "facebook.com/name",
     requestsPerRead: 2,
     usdPerRead: 0.00376,
@@ -99,31 +102,14 @@ export const PLATFORM_SPECS: Record<Platform, PlatformSpec> = {
     label: "LinkedIn",
     hosts: ["linkedin.com"],
     url: (handle) =>
-      isLinkedinPerson(handle)
-        ? `https://www.linkedin.com/in/${handle.slice(3)}/`
-        : `https://www.linkedin.com/company/${handle}/`,
-    placeholder: "linkedin.com/company/name or linkedin.com/in/name",
-    // A company profile carries its newest posts in its one call. A personal
-    // profile needs two: its profile ($0.008) and its 20 newest posts ($0.05).
-    requestsPerRead: 1,
+      `https://www.linkedin.com/${isLinkedinPerson(handle) ? handle : `company/${handle}`}/`,
+    placeholder: "linkedin.com/company/name or /in/name",
+    requestsPerRead: 2,
     usdPerRead: 0.008,
-    metrics: ["likes", "comments"],
-    usdPerPage: 0.05,
+    metrics: ["likes", "comments", "shares"],
+    usdPerPage: 0.004,
   },
 };
-
-/** What one daily read of an account sends and costs, in USD. */
-export function readPlan(
-  platform: Platform,
-  handle: string,
-): { requests: number; dollars: number } {
-  if (platform === "linkedin" && isLinkedinPerson(handle))
-    return { requests: 2, dollars: 0.008 + 0.05 };
-  return {
-    requests: PLATFORM_SPECS[platform].requestsPerRead,
-    dollars: PLATFORM_SPECS[platform].usdPerRead,
-  };
-}
 
 /** Its colour token in src/client/styles/app.css, light and dark. */
 export const platformColor = (platform: Platform) =>

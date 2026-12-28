@@ -3,7 +3,7 @@
 // runnable from a plain node script.
 
 import { parseHandle } from "../lib/handles";
-import { PLATFORMS, type Platform } from "../lib/platforms";
+import { PLATFORMS, isLinkedinPerson, type Platform } from "../lib/platforms";
 
 export interface Discovered {
   handles: Partial<Record<Platform, string>>;
@@ -50,6 +50,9 @@ function resolve(href: string, base: URL): URL | null {
 /** The account a link points at, or null for posts, share buttons and pages of the platform itself. */
 const accountOf = (url: URL) => parseHandle(url.href, "x");
 
+const isPerson = (account: { platform: Platform; handle: string }) =>
+  account.platform === "linkedin" && isLinkedinPerson(account.handle);
+
 function sameAsValues(node: unknown, into: string[]): void {
   if (Array.isArray(node)) {
     for (const item of node) sameAsValues(item, into);
@@ -80,7 +83,7 @@ function largest(icons: { url: URL; size: number }[]): URL | null {
 /**
  * One handle per platform from the page's links, JSON-LD `sameAs` and
  * `twitter:site`: a `sameAs` account wins, then the one linked most often,
- * then the first. The icon: apple-touch-icon, then `icon` links, then
+ * then the first. A LinkedIn company page wins over a person. The icon: apple-touch-icon, then `icon` links, then
  * /favicon.ico, each absolute.
  */
 export function parseSocials(html: string, pageUrl: string): Discovered {
@@ -98,7 +101,8 @@ export function parseSocials(html: string, pageUrl: string): Discovered {
     } else if (tag === "a" && attrs.href) {
       const url = resolve(attrs.href, base);
       const account = url && accountOf(url);
-      if (account) linked.push(account);
+      // A plain link to a person can be anyone: a customer quoted, an author.
+      if (account && !isPerson(account)) linked.push(account);
     } else if (tag === "link" && attrs.href && attrs.rel) {
       const rel = attrs.rel.toLowerCase().split(/\s+/);
       const url = resolve(attrs.href, base);
@@ -141,16 +145,22 @@ export function parseSocials(html: string, pageUrl: string): Discovered {
     }
   }
 
+  const hasCompany = [...sameAs, ...linked].some(
+    (account) => account.platform === "linkedin" && !isPerson(account),
+  );
   const handles: Discovered["handles"] = {};
   for (const platform of PLATFORMS) {
-    const fromSameAs = sameAs.find((account) => account.platform === platform);
+    const fromSameAs = sameAs.find(
+      (account) =>
+        account.platform === platform && !(hasCompany && isPerson(account)),
+    );
     if (fromSameAs) {
       handles[platform] = fromSameAs.handle;
       continue;
     }
     const counts = new Map<string, number>();
     for (const account of linked) {
-      if (account.platform === platform)
+      if (account.platform === platform && !(hasCompany && isPerson(account)))
         counts.set(account.handle, (counts.get(account.handle) ?? 0) + 1);
     }
     // Map keeps first-seen order, so a tie goes to the first link on the page.
