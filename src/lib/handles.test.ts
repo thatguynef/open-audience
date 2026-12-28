@@ -138,6 +138,12 @@ describe("handles on Facebook and LinkedIn", () => {
       parseHandle("https://www.facebook.com/people/Some-Name/", "facebook"),
     ).toBeNull();
     expect(
+      parseHandle(
+        "https://www.facebook.com/people/Some-Name/123/posts/456",
+        "facebook",
+      ),
+    ).toBeNull();
+    expect(
       parseHandle("https://www.facebook.com/p/Some-Page-100064/", "facebook"),
     ).toBeNull();
     expect(

@@ -123,7 +123,10 @@ export function parseHandle(
     ) {
       const id =
         firstPart === "profile.php" ? asUrl.searchParams.get("id") : parts[2];
-      return id && isFacebookId(id) ? { platform, handle: id } : null;
+      const isPost = parts.length > 3;
+      return id && isFacebookId(id) && !isPost
+        ? { platform, handle: id }
+        : null;
     }
     const prefixed = PREFIXES[platform]?.includes(parts[0] ?? "") ?? false;
     const afterHandle = parts[prefixed ? 2 : 1]?.toLowerCase() ?? "";
