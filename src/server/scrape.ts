@@ -453,16 +453,11 @@ async function request(
   }
   if (!body || typeof body !== "object" || Array.isArray(body))
     throw unexpected();
-  // ScrapeCreators answers 200 for a private or age-gated profile with no
-  // follower count: say why it can't be read instead of "unexpected data".
-  if (
-    body.isPrivate === true ||
-    body.account_status === "private" ||
-    body.account_status === "age-restricted"
-  ) {
+  // Facebook answers 200 for a private or age-restricted profile.
+  if (body.isPrivate === true) {
     throw new ScrapeError(
-      "This Facebook profile is private or age-restricted. Make it public to read it.",
-      "account",
+      "This profile is private or age-restricted. Reads are paused until the handle is changed.",
+      "missing",
     );
   }
   // Instagram answers 200 for a private or missing profile, LinkedIn for a

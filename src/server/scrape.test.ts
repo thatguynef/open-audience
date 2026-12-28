@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import facebookPersonalBody from "./fixtures/facebook-personal.json";
 import facebookPostsBody from "./fixtures/facebook-posts.json";
 import facebookProfileBody from "./fixtures/facebook-profile.json";
 import instagramProfileBody from "./fixtures/instagram-profile.json";
@@ -116,7 +115,7 @@ describe("scrapeProfile", () => {
 
   it("reads a Facebook personal profile by its numeric id", async () => {
     const { fetcher, asked } = serve({
-      "/call/scrapecreators/v1/facebook/profile": [200, facebookPersonalBody],
+      "/call/scrapecreators/v1/facebook/profile": [200, facebookProfileBody],
       "/call/scrapecreators/v1/facebook/profile/posts": [
         200,
         facebookPostsBody,
@@ -130,28 +129,24 @@ describe("scrapeProfile", () => {
     expect(new URLSearchParams(asked[0]!.split("?")[1]).get("url")).toBe(
       "https://www.facebook.com/profile.php?id=100044377571572",
     );
-    expect(scrape.profile).toMatchObject({
-      displayName: "Routeloop Personal",
-      followers: 1234,
-    });
+    expect(scrape.profile.followers).toBe(13062);
     expect(scrape.posts).toHaveLength(3);
   });
 
-  it("explains that a private or age-gated Facebook profile can't be read", async () => {
-    const { fetcher } = serve({
+  it("pauses a private or age-restricted Facebook profile without asking for its posts", async () => {
+    const { fetcher, asked } = serve({
       "/call/scrapecreators/v1/facebook/profile": [
         200,
-        { success: true, isPrivate: true, account_status: "private" },
+        { success: true, isPrivate: true },
       ],
     });
-    const failure = await scrapeProfile(fetcher, "facebook", "a").catch(
-      (error: unknown) => error,
+    await expect(scrapeProfile(fetcher, "facebook", "a")).rejects.toMatchObject(
+      {
+        kind: "missing",
+        message: expect.stringMatching(/private or age-restricted/),
+      },
     );
-    expect(failure).toBeInstanceOf(ScrapeError);
-    expect((failure as ScrapeError).kind).toBe("account");
-    expect((failure as ScrapeError).message).toMatch(
-      /private or age-restricted/,
-    );
+    expect(asked).toHaveLength(1);
   });
 
   it.each([

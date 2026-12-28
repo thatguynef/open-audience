@@ -15,7 +15,7 @@ export type Platform = (typeof PLATFORMS)[number];
 export const isChannelId = (handle: string) => /^UC[\w-]{22}$/.test(handle);
 
 /** A Facebook numeric profile id (`100044…`), which is read as profile.php?id=<id>. */
-const isFacebookId = (handle: string) => /^\d+$/.test(handle);
+export const isFacebookId = (handle: string) => /^\d{1,64}$/.test(handle);
 
 type Metric = "views" | "likes" | "comments" | "shares";
 
@@ -89,7 +89,7 @@ export const PLATFORM_SPECS: Record<Platform, PlatformSpec> = {
       isFacebookId(handle)
         ? `https://www.facebook.com/profile.php?id=${handle}`
         : `https://www.facebook.com/${handle}`,
-    placeholder: "facebook.com/name or profile.php?id=123",
+    placeholder: "facebook.com/name",
     requestsPerRead: 2,
     usdPerRead: 0.00376,
     metrics: ["views", "likes", "comments"],

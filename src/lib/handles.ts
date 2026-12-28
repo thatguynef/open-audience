@@ -2,6 +2,7 @@ import {
   PLATFORMS,
   PLATFORM_SPECS,
   isChannelId,
+  isFacebookId,
   type Platform,
 } from "./platforms";
 
@@ -121,11 +122,8 @@ export function parseHandle(
       (firstPart === "profile.php" || firstPart === "people")
     ) {
       const id =
-        firstPart === "profile.php"
-          ? (asUrl.searchParams.get("id") ?? "")
-          : (parts[2] ?? "");
-      if (!/^\d{1,64}$/.test(id)) return null;
-      return { platform, handle: id };
+        firstPart === "profile.php" ? asUrl.searchParams.get("id") : parts[2];
+      return id && isFacebookId(id) ? { platform, handle: id } : null;
     }
     const prefixed = PREFIXES[platform]?.includes(parts[0] ?? "") ?? false;
     const afterHandle = parts[prefixed ? 2 : 1]?.toLowerCase() ?? "";
